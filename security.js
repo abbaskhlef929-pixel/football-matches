@@ -92,7 +92,7 @@
   // 7. رسالة تحذيرية في وحدة التحكم
   try {
     console.log(
-      "%cتنبيه أمني — برعاية عباس خليف",
+      "%cتنبيه أمني — عـباس",
       "color:#10b981;font-size:18px;font-weight:bold;"
     );
     console.log(
