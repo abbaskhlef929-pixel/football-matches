@@ -2796,3 +2796,159 @@ html[data-theme="light"] .global-league-select optgroup {
     min-width: 0;
   }
 }
+
+
+/* ============================================================
+   واجهة جدول المباريات فقط + الضغط المباشر على الفريق
+   وتبويبات نافذة الفريق (المدرب / الترتيب / الهدافين / اللاعبين)
+   ============================================================ */
+.content-grid--solo {
+  grid-template-columns: 1fr !important;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.clickable-team-pill {
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition), transform var(--transition);
+}
+
+.clickable-team-pill:hover {
+  background: rgba(16, 185, 129, 0.14);
+  transform: translateY(-1px);
+}
+
+.clickable-team-pill:hover .team-name {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.team-modal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.team-modal-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.team-tab {
+  flex: 1;
+  min-width: fit-content;
+  white-space: nowrap;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: all var(--transition);
+}
+
+.team-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.team-tab.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(6, 182, 212, 0.22));
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.coach-feature-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.12), rgba(16, 185, 129, 0.10));
+  border: 1px solid rgba(251, 191, 36, 0.28);
+}
+
+.coach-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(251, 191, 36, 0.18);
+  color: var(--gold);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.coach-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.coach-name {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.coach-win-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.row-is-current-team {
+  background: rgba(16, 185, 129, 0.18) !important;
+  outline: 1px solid var(--border-strong);
+}
+
+.team-info-note {
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.team-squad-grid--rich {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+
+.squad-chip--rich {
+  padding: 8px 10px;
+  gap: 10px;
+}
+
+.squad-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.squad-meta {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.squad-flag {
+  width: 22px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+}

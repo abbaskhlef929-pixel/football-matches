@@ -192,14 +192,13 @@
       <div class="league-pills" id="leaguePills" aria-label="تصفية حسب البطولة"></div>
     </section>
 
-    <!-- المحتوى الرئيسي: قائمة المباريات + العمود الجانبي -->
-    <div class="content-grid">
+    <!-- المحتوى الرئيسي: جدول المباريات فقط في الواجهة -->
+    <div class="content-grid content-grid--solo">
       <section class="matches-column" id="matchesContainer" aria-live="polite" aria-label="قائمة المباريات">
         <!-- تُحقن المجموعات والبطاقات تلقائياً بواسطة app.js -->
       </section>
 
-      <aside class="sidebar" aria-label="أبرز المباريات وجدول الترتيب">
-        <!-- بطاقة أبرز مباراة -->
+      <aside class="sidebar" hidden aria-hidden="true">
         <section class="side-card" id="featuredMatchCard" hidden>
           <div class="side-card-head">
             <h2 class="side-card-title">أبرز مواجهة</h2>
@@ -208,7 +207,6 @@
           <div id="featuredMatchBody"></div>
         </section>
 
-        <!-- بطاقة الترتيب السريع -->
         <section class="side-card">
           <div class="side-card-head">
             <h2 class="side-card-title">ترتيب الدوريات</h2>
@@ -221,18 +219,14 @@
           <div class="mini-standings-wrap" id="miniStandingsBody">
             <div class="mini-skeleton"></div>
           </div>
-          <p class="mini-hint">اضغط على أي فريق لعرض معلوماته والمدرب والتشكيلة</p>
         </section>
 
-        <!-- بطاقة معلومات سريعة عن المفضلة -->
         <section class="side-card side-card--compact" id="favoritesCard">
           <div class="side-card-head">
             <h2 class="side-card-title">المباريات المحفوظة</h2>
             <button type="button" class="link-btn" id="clearFavsBtn" hidden>مسح الكل</button>
           </div>
-          <div id="favoritesSummary" class="fav-summary">
-            اضغط على النجمة بجانب أي مباراة لحفظها ومتابعتها بسرعة.
-          </div>
+          <div id="favoritesSummary" class="fav-summary"></div>
         </section>
       </aside>
     </div>
@@ -298,12 +292,18 @@
     </div>
   </div>
 
-  <!-- نافذة معلومات الفريق والمدرب والتشكيلة -->
+  <!-- نافذة معلومات الفريق والمدرب والتشكيلة والهدافين والترتيب -->
   <div class="modal-backdrop" id="teamModal" hidden role="dialog" aria-modal="true" aria-labelledby="teamModalTitle">
-    <div class="modal modal--wide">
+    <div class="modal modal--xl">
       <div class="modal-topbar">
         <h2 class="modal-title" id="teamModalTitle">معلومات الفريق</h2>
         <button type="button" class="icon-btn icon-btn--sm" data-close-modal="teamModal" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-tabs team-modal-tabs" id="teamModalTabs" role="tablist">
+        <button type="button" class="team-tab active" data-ttab="overview" role="tab" aria-selected="true">نظرة عامة والمدرب</button>
+        <button type="button" class="team-tab" data-ttab="standings" role="tab" aria-selected="false">الترتيب في الدوري</button>
+        <button type="button" class="team-tab" data-ttab="scorers" role="tab" aria-selected="false">هدّافو الفريق</button>
+        <button type="button" class="team-tab" data-ttab="squad" role="tab" aria-selected="false">اللاعبين</button>
       </div>
       <div class="modal-body" id="teamModalBody"></div>
     </div>

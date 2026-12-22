@@ -38,6 +38,8 @@
     teamCache: new Map(Object.entries(loadJSON(STORAGE_KEYS.teamCache, {}))),
     activeStandingsSlug: (cfg.standingsLeagues && cfg.standingsLeagues[0]) || "eng.1",
     activeLeagueView: "table", // table | stats | scorers
+    activeTeamTab: "overview", // overview | standings | scorers | squad
+    activeTeamCtx: null,
     activeModalMatchId: null,
     activeModalTab: "events",
     lastMatchSummary: null,
@@ -968,7 +970,15 @@
         tabindex="0"
         aria-label="${escapeHtml(`${m.home.nameAr} ضد ${m.away.nameAr}`)}"
       >
-        <div class="team-side team-side--home ${homeDim ? "team-row-dim" : ""}">
+        <div
+          class="team-side team-side--home clickable-team-pill ${homeDim ? "team-row-dim" : ""}"
+          data-team-open="1"
+          data-team-id="${escapeHtml(m.home.id)}"
+          data-team-slug="${escapeHtml(m.league?.slug || "")}"
+          data-team-en="${escapeHtml(m.home.nameEn)}"
+          data-team-logo="${escapeHtml(m.home.logo)}"
+          title="اضغط لعرض معلومات ${escapeHtml(m.home.nameAr)} والمدرب واللاعبين والإحصائيات"
+        >
           <div class="team-names">
             <span class="team-name">${escapeHtml(m.home.nameAr)}</span>
             ${showEn && m.home.nameEn !== m.home.nameAr ? `<span class="team-en">${escapeHtml(m.home.nameEn)}</span>` : ""}
@@ -978,7 +988,15 @@
 
         <div class="match-center">${centerHtml}</div>
 
-        <div class="team-side team-side--away ${awayDim ? "team-row-dim" : ""}">
+        <div
+          class="team-side team-side--away clickable-team-pill ${awayDim ? "team-row-dim" : ""}"
+          data-team-open="1"
+          data-team-id="${escapeHtml(m.away.id)}"
+          data-team-slug="${escapeHtml(m.league?.slug || "")}"
+          data-team-en="${escapeHtml(m.away.nameEn)}"
+          data-team-logo="${escapeHtml(m.away.logo)}"
+          title="اضغط لعرض معلومات ${escapeHtml(m.away.nameAr)} والمدرب واللاعبين والإحصائيات"
+        >
           ${renderLogoImg(m.away.logo, m.away.nameEn || m.away.nameAr, "team-logo", false)}
           <div class="team-names">
             <span class="team-name">${escapeHtml(m.away.nameAr)}</span>
@@ -1583,79 +1601,66 @@
     `;
   }
 
-  // ---------------- نافذة معلومات الفريق والمدرب والتشكيلة ----------------
-  async function openTeamModal({ teamId, slug, teamEn, teamLogo }) {
-    if (!teamEn && !teamId) return;
-    const teamAr = translateTeam(teamEn || "");
-    const meta = window.TEAM_META_AR?.[teamEn] || null;
-    const lg = window.LEAGUE_BY_SLUG?.[slug] || null;
+  // ---------------- نافذة معلومات الفريق والمدرب والتشكيلة والترتيب والهدافين ----------------
+  function updateTeamTabsUI() {
+    document.querySelectorAll(".team-tab").forEach((btn) => {
+      const active = btn.dataset.ttab === state.activeTeamTab;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+  }
 
-    document.getElementById("teamModalTitle").textContent = teamAr || teamEn || "معلومات الفريق";
+  function renderTeamModalTab() {
+    const ctx = state.activeTeamCtx;
+    if (!ctx) return;
     const body = document.getElementById("teamModalBody");
-
-    // ابحث عن إحصائيات الفريق من جدول الترتيب المخزن إن وُجد
-    const stEntry = state.standingsCache.get(slug)?.data?.find(
+    const { teamId, slug, teamEn, teamAr, teamLogo, meta, lg, extra, stRows, statsData } = ctx;
+    const stEntry = (stRows || []).find(
       (r) => (teamId && r.teamId === String(teamId)) || (teamEn && r.teamEn === teamEn)
     );
 
-    const renderTeamUI = (extra = {}) => {
-      const displayLogo = sanitizeLogoUrl(extra.logo || teamLogo || stEntry?.logo || "");
-      const coachName = meta?.coach || extra.coach || "غير محدد حالياً";
-      const stadium = meta?.stadium || extra.stadium || "غير متوفر";
-      const city = meta?.city || extra.city || "";
-      const founded = meta?.founded || "—";
-      const nickname = meta?.nickname || "—";
-      const standingSummary = extra.standingSummary || (stEntry ? `المركز ${stEntry.rank} في ${lg?.nameAr || ""}` : "");
+    const displayLogo = sanitizeLogoUrl(extra.logo || teamLogo || stEntry?.logo || "");
+    const coachName = meta?.coach || extra.coach || "غير محدد حالياً";
+    const stadium = meta?.stadium || extra.stadium || "غير متوفر";
+    const city = meta?.city || extra.city || "";
+    const founded = meta?.founded || "—";
+    const nickname = meta?.nickname || "—";
+    const standingSummary = extra.standingSummary || (stEntry ? `المركز ${stEntry.rank} في ${lg?.nameAr || ""}` : "");
+
+    const heroHtml = `
+      <div class="team-hero">
+        <div class="team-hero-logo">
+          ${renderLogoImg(displayLogo, teamEn || teamAr, "", false, true)}
+        </div>
+        <div class="team-hero-info">
+          <h3>${escapeHtml(teamAr)}</h3>
+          ${teamEn && teamEn !== teamAr ? `<span class="team-hero-en">${escapeHtml(teamEn)}</span>` : ""}
+          ${standingSummary ? `<span class="team-rank-badge">${escapeHtml(standingSummary)}</span>` : ""}
+        </div>
+      </div>
+    `;
+
+    // تبويب 1: نظرة عامة والمدرب والإحصائيات
+    if (state.activeTeamTab === "overview") {
       const nextEv = extra.nextEvent || null;
-      const roster = Array.isArray(extra.roster) ? extra.roster : [];
-
-      const byPos = { GK: [], DF: [], MF: [], FW: [] };
-      roster.forEach((p) => {
-        const pos = String(p.position?.abbreviation || p.position?.name || "").toUpperCase();
-        if (pos.startsWith("G")) byPos.GK.push(p);
-        else if (pos.startsWith("D") || pos === "CB" || pos === "RB" || pos === "LB") byPos.DF.push(p);
-        else if (pos.startsWith("M") || pos === "CM" || pos === "DM" || pos === "AM") byPos.MF.push(p);
-        else byPos.FW.push(p);
-      });
-
-      const renderGroup = (title, players) => {
-        if (!players.length) return "";
-        return `
-          <div class="team-pos-group">
-            <h4 class="team-pos-title">${escapeHtml(title)} (${players.length})</h4>
-            <div class="team-squad-grid">
-              ${players
-                .slice(0, 14)
-                .map(
-                  (p) => `
-                <div class="squad-chip">
-                  <span class="squad-num">${escapeHtml(p.jersey ?? "-")}</span>
-                  <span class="squad-name">${escapeHtml(p.displayName || p.shortName || "")}</span>
-                </div>`
-                )
-                .join("")}
-            </div>
-          </div>
-        `;
-      };
-
+      const winPct = stEntry && stEntry.played > 0 ? Math.round((stEntry.wins / stEntry.played) * 100) : null;
       body.innerHTML = `
-        <div class="team-hero">
-          <div class="team-hero-logo">
-            ${renderLogoImg(displayLogo, teamEn || teamAr, "", false, true)}
+        ${heroHtml}
+        <div class="coach-feature-card">
+          <div class="coach-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+            </svg>
           </div>
-          <div class="team-hero-info">
-            <h3>${escapeHtml(teamAr)}</h3>
-            ${teamEn && teamEn !== teamAr ? `<span class="team-hero-en">${escapeHtml(teamEn)}</span>` : ""}
-            ${standingSummary ? `<span class="team-rank-badge">${escapeHtml(standingSummary)}</span>` : ""}
+          <div class="coach-info">
+            <span class="tm-lbl">المدرب الفني</span>
+            <strong class="coach-name">${escapeHtml(coachName)}</strong>
           </div>
+          ${winPct !== null ? `<span class="coach-win-pill">نسبة الفوز ${winPct}%</span>` : ""}
         </div>
 
         <div class="team-meta-grid">
-          <div class="team-meta-card">
-            <span class="tm-lbl">المدرب</span>
-            <strong class="tm-val">${escapeHtml(coachName)}</strong>
-          </div>
           <div class="team-meta-card">
             <span class="tm-lbl">الملعب</span>
             <strong class="tm-val">${escapeHtml(stadium)}${city ? ` (${escapeHtml(city)})` : ""}</strong>
@@ -1667,6 +1672,10 @@
           <div class="team-meta-card">
             <span class="tm-lbl">اللقب</span>
             <strong class="tm-val">${escapeHtml(nickname)}</strong>
+          </div>
+          <div class="team-meta-card">
+            <span class="tm-lbl">البطولة</span>
+            <strong class="tm-val">${escapeHtml(lg?.nameAr || "بطولة كرة قدم")}</strong>
           </div>
         </div>
 
@@ -1697,40 +1706,234 @@
           </div>`
             : ""
         }
+      `;
+      return;
+    }
 
+    // تبويب 2: الترتيب في الدوري مع تمييز الفريق الحالي
+    if (state.activeTeamTab === "standings") {
+      if (!stRows || stRows.length === 0) {
+        body.innerHTML = `${heroHtml}${extra.loading ? `<div class="mini-skeleton"></div>` : `<p class="modal-empty-msg">لا يتوفر جدول ترتيب لهذه البطولة حالياً.</p>`}`;
+        return;
+      }
+      body.innerHTML = `
+        ${heroHtml}
+        <div class="table-scroll">
+          <table class="standings-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th class="col-team">الفريق</th>
+                <th>لعب</th>
+                <th>ف</th>
+                <th>ت</th>
+                <th>خ</th>
+                <th>فارق</th>
+                <th>النقاط</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${stRows
+                .map((r) => {
+                  const isMe = (teamId && r.teamId === String(teamId)) || (teamEn && r.teamEn === teamEn);
+                  return `
+                  <tr class="clickable-team-row ${isMe ? "row-is-current-team" : ""}" data-team-open="1" data-team-id="${escapeHtml(r.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(r.teamEn)}" data-team-logo="${escapeHtml(r.logo)}">
+                    <td><span class="standings-rank" style="${r.noteColor ? `background:${escapeHtml(r.noteColor)}28;color:${escapeHtml(r.noteColor)}` : ""}">${r.rank}</span></td>
+                    <td class="col-team">
+                      <div class="standings-team-cell">
+                        ${renderLogoImg(r.logo, r.teamEn, "", false, true)}
+                        <span>${escapeHtml(r.teamAr)}</span>
+                      </div>
+                    </td>
+                    <td>${r.played}</td>
+                    <td>${r.wins}</td>
+                    <td>${r.draws}</td>
+                    <td>${r.losses}</td>
+                    <td style="direction:ltr">${r.gd > 0 ? `+${r.gd}` : r.gd}</td>
+                    <td class="standings-pts">${r.pts}</td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+      return;
+    }
+
+    // تبويب 3: هدّافو وصنّاع الفريق
+    if (state.activeTeamTab === "scorers") {
+      const matchTeam = (p) => (teamId && p.teamId === String(teamId)) || (teamEn && p.teamEn === teamEn);
+      const myScorers = (statsData?.scorers || []).filter(matchTeam);
+      const myAssists = (statsData?.assists || []).filter(matchTeam);
+      const fallbackScorers = (statsData?.scorers || []).slice(0, 8);
+
+      if (!statsData && extra.loading) {
+        body.innerHTML = `${heroHtml}<div class="mini-skeleton"></div>`;
+        return;
+      }
+
+      const renderMiniLeaders = (title, list, unit) => `
+        <div class="scorers-card">
+          <h4 class="scorers-card-title">${escapeHtml(title)}</h4>
+          <table class="standings-table scorers-table">
+            <thead>
+              <tr><th>#</th><th class="col-team">اللاعب</th><th>م</th><th>${escapeHtml(unit)}</th></tr>
+            </thead>
+            <tbody>
+              ${list
+                .map(
+                  (p, i) => `
+                <tr>
+                  <td><span class="standings-rank ${i === 0 ? "rank-gold" : ""}">${i + 1}</span></td>
+                  <td class="col-team">
+                    <div class="scorer-cell">
+                      ${renderLogoImg(p.teamLogo, p.teamEn, "scorer-team-logo", false, true)}
+                      <div>
+                        <div class="scorer-name">${escapeHtml(p.name)}</div>
+                        <div class="scorer-team">${escapeHtml(p.teamAr)}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>${escapeHtml(p.matches)}</td>
+                  <td class="standings-pts">${p.value}</td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      body.innerHTML = `
+        ${heroHtml}
         ${
-          roster.length
-            ? `
-          <div class="team-roster-wrap">
-            <h3 class="team-section-title">قائمة اللاعبين (${roster.length})</h3>
-            ${renderGroup("حراس المرمى", byPos.GK)}
-            ${renderGroup("خط الدفاع", byPos.DF)}
-            ${renderGroup("خط الوسط", byPos.MF)}
-            ${renderGroup("خط الهجوم", byPos.FW)}
-          </div>`
-            : extra.loadingRoster
-            ? `<div class="mini-skeleton" style="margin-top:12px"></div>`
-            : ""
+          myScorers.length || myAssists.length
+            ? `<div class="scorers-grid">
+                ${myScorers.length ? renderMiniLeaders("🏆 هدّافو الفريق", myScorers, "الأهداف") : ""}
+                ${myAssists.length ? renderMiniLeaders("🎯 أكثر صناعة أهداف", myAssists, "أسيست") : ""}
+              </div>`
+            : fallbackScorers.length
+            ? `<p class="team-info-note">لا يظهر لاعب من هذا الفريق في قائمة أعلى هدافي الدوري حالياً — إليك متصدري هدافي البطولة:</p>
+               ${renderMiniLeaders("🏆 متصدرو هدافي البطولة", fallbackScorers, "الأهداف")}`
+            : `<p class="modal-empty-msg">قائمة الهدافين غير متاحة لهذه البطولة حالياً.</p>`
         }
+      `;
+      return;
+    }
+
+    // تبويب 4: اللاعبين والتشكيلة الكاملة مع الأعلام والأعمار وأرقام القمصان
+    const roster = Array.isArray(extra.roster) ? extra.roster : [];
+    if (!roster.length) {
+      body.innerHTML = `${heroHtml}${extra.loading ? `<div class="mini-skeleton"></div>` : `<p class="modal-empty-msg">قائمة اللاعبين غير متاحة حالياً لهذا الفريق.</p>`}`;
+      return;
+    }
+
+    const byPos = { GK: [], DF: [], MF: [], FW: [] };
+    roster.forEach((p) => {
+      const pos = String(p.position?.abbreviation || p.position?.name || "").toUpperCase();
+      if (pos.startsWith("G")) byPos.GK.push(p);
+      else if (pos.startsWith("D") || pos === "CB" || pos === "RB" || pos === "LB") byPos.DF.push(p);
+      else if (pos.startsWith("M") || pos === "CM" || pos === "DM" || pos === "AM") byPos.MF.push(p);
+      else byPos.FW.push(p);
+    });
+
+    const renderGroup = (title, players) => {
+      if (!players.length) return "";
+      return `
+        <div class="team-pos-group">
+          <h4 class="team-pos-title">${escapeHtml(title)} (${players.length})</h4>
+          <div class="team-squad-grid team-squad-grid--rich">
+            ${players
+              .map((p) => {
+                const flagUrl = sanitizeLogoUrl(p.flagHref || "");
+                const metaLine = [p.citizenship || "", p.age ? `${p.age} سنة` : ""].filter(Boolean).join(" • ");
+                return `
+                <div class="squad-chip squad-chip--rich">
+                  <span class="squad-num">${escapeHtml(p.jersey ?? "-")}</span>
+                  <div class="squad-info">
+                    <span class="squad-name">${escapeHtml(p.displayName || p.shortName || "")}</span>
+                    ${metaLine ? `<small class="squad-meta">${escapeHtml(metaLine)}</small>` : ""}
+                  </div>
+                  ${flagUrl ? `<img src="${escapeHtml(flagUrl)}" alt="${escapeHtml(p.citizenship || "")}" class="squad-flag" width="20" height="14" loading="lazy" decoding="async" onerror="this.style.display='none'" />` : ""}
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>
       `;
     };
 
-    renderTeamUI({ loadingRoster: Boolean(teamId && slug) });
-    openModal("teamModal");
+    body.innerHTML = `
+      ${heroHtml}
+      <div class="team-roster-wrap">
+        <h3 class="team-section-title">قائمة اللاعبين الكاملة (${roster.length} لاعب)</h3>
+        ${renderGroup("حراس المرمى", byPos.GK)}
+        ${renderGroup("خط الدفاع", byPos.DF)}
+        ${renderGroup("خط الوسط", byPos.MF)}
+        ${renderGroup("خط الهجوم", byPos.FW)}
+      </div>
+    `;
+  }
 
-    if (!teamId || !slug) return;
+  async function openTeamModal({ teamId, slug, teamEn, teamLogo }) {
+    if (!teamEn && !teamId) return;
+    const teamAr = translateTeam(teamEn || "");
+    const meta = window.TEAM_META_AR?.[teamEn] || null;
+    const lg = window.LEAGUE_BY_SLUG?.[slug] || null;
+
+    document.getElementById("teamModalTitle").textContent = teamAr || teamEn || "معلومات الفريق";
+    state.activeTeamTab = "overview";
+    updateTeamTabsUI();
 
     const cacheKey = `${slug}:${teamId}`;
-    const cached = state.teamCache.get(cacheKey);
-    if (cached && cached.data && Date.now() - cached.fetchedAt < 30 * 60 * 1000) {
-      renderTeamUI(cached.data);
+    const cachedTeam = state.teamCache.get(cacheKey)?.data || {};
+    const cachedStandings = slug ? state.standingsCache.get(slug)?.data || null : null;
+    const cachedStats = slug ? state.leagueStatsCache.get(slug)?.data || null : null;
+
+    state.activeTeamCtx = {
+      teamId,
+      slug,
+      teamEn,
+      teamAr,
+      teamLogo,
+      meta,
+      lg,
+      extra: { ...cachedTeam, loading: Boolean(teamId && slug) },
+      stRows: cachedStandings,
+      statsData: cachedStats,
+    };
+
+    renderTeamModalTab();
+    openModal("teamModal");
+
+    if (!teamId || !slug) {
+      state.activeTeamCtx.extra.loading = false;
+      renderTeamModalTab();
       return;
     }
 
     try {
-      const [teamRes, rosterRes] = await Promise.allSettled([
+      const [teamRes, rosterRes, standingsRes, statsRes] = await Promise.allSettled([
         fetch(`${API_BASE}/${slug}/teams/${teamId}`).then((r) => (r.ok ? r.json() : null)),
         fetch(`${API_BASE}/${slug}/teams/${teamId}/roster`).then((r) => (r.ok ? r.json() : null)),
+        cachedStandings ? Promise.resolve(cachedStandings) : fetchStandingsData(slug),
+        cachedStats
+          ? Promise.resolve(cachedStats)
+          : fetch(`${API_BASE}/${slug}/statistics`).then(async (r) => {
+              if (!r.ok) return null;
+              const j = await r.json();
+              const grps = Array.isArray(j.stats) ? j.stats : [];
+              const gGrp = grps.find((g) => g.name === "goalsLeaders") || grps[0];
+              const aGrp = grps.find((g) => g.name === "assistsLeaders") || grps[1];
+              const parsed = {
+                scorers: (gGrp?.leaders || []).slice(0, 50).map(parseLeaderMeta),
+                assists: (aGrp?.leaders || []).slice(0, 50).map(parseLeaderMeta),
+              };
+              state.leagueStatsCache.set(slug, { fetchedAt: Date.now(), data: parsed });
+              persistMapCache(STORAGE_KEYS.statsCache, state.leagueStatsCache, 20);
+              return parsed;
+            }),
       ]);
 
       const tData = teamRes.status === "fulfilled" ? teamRes.value?.team : null;
@@ -1748,10 +1951,7 @@
           minute: "2-digit",
           timeZone: getActiveTimezone(),
         }).format(dt);
-        nextEvent = {
-          name: ne.name || ne.shortName || "",
-          dateFormatted,
-        };
+        nextEvent = { name: ne.name || ne.shortName || "", dateFormatted };
       }
 
       const roster = Array.isArray(rData?.athletes)
@@ -1759,6 +1959,9 @@
             jersey: a.jersey,
             displayName: a.displayName,
             shortName: a.shortName,
+            age: a.age || "",
+            citizenship: a.citizenship || "",
+            flagHref: a.flag?.href || "",
             position: a.position,
           }))
         : [];
@@ -1770,15 +1973,29 @@
         standingSummary: tData?.standingSummary || "",
         nextEvent,
         roster,
+        loading: false,
       };
 
       state.teamCache.set(cacheKey, { fetchedAt: Date.now(), data: merged });
       persistMapCache(STORAGE_KEYS.teamCache, state.teamCache, 24);
-      if (!document.getElementById("teamModal").hidden) {
-        renderTeamUI(merged);
+
+      if (state.activeTeamCtx && state.activeTeamCtx.teamId === teamId) {
+        state.activeTeamCtx.extra = merged;
+        if (standingsRes.status === "fulfilled" && Array.isArray(standingsRes.value)) {
+          state.activeTeamCtx.stRows = standingsRes.value;
+        }
+        if (statsRes.status === "fulfilled" && statsRes.value) {
+          state.activeTeamCtx.statsData = statsRes.value;
+        }
+        if (!document.getElementById("teamModal").hidden) {
+          renderTeamModalTab();
+        }
       }
     } catch {
-      renderTeamUI({});
+      if (state.activeTeamCtx) {
+        state.activeTeamCtx.extra.loading = false;
+        renderTeamModalTab();
+      }
     }
   }
 
@@ -2268,6 +2485,14 @@
         } else {
           loadStandings(state.activeStandingsSlug, state.activeLeagueView);
         }
+        return;
+      }
+
+      const teamTab = e.target.closest(".team-tab");
+      if (teamTab) {
+        state.activeTeamTab = teamTab.dataset.ttab || "overview";
+        updateTeamTabsUI();
+        renderTeamModalTab();
         return;
       }
 
