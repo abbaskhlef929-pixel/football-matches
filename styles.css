@@ -119,9 +119,9 @@ a {
 
 .container {
   width: 100%;
-  max-width: 1260px;
+  max-width: 100%;
   margin: 0 auto;
-  padding-inline: 16px;
+  padding-inline: clamp(12px, 2.2vw, 36px);
 }
 
 /* ============================================================
@@ -1307,8 +1307,8 @@ html[data-theme="light"] .icon-sun { display: none; }
   animation: modalIn 0.2s var(--ease);
 }
 
-.modal--wide { max-width: 680px; }
-.modal--xl { max-width: 860px; }
+.modal--wide { max-width: min(840px, 95vw); }
+.modal--xl { max-width: min(1140px, 96vw); }
 
 @keyframes modalIn {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
@@ -2569,7 +2569,7 @@ html[data-theme="light"] .attack-bar-track {
 
 .team-season-stats {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 14px;
 }
@@ -2804,19 +2804,36 @@ html[data-theme="light"] .global-league-select optgroup {
    ============================================================ */
 .content-grid--solo {
   grid-template-columns: 1fr !important;
-  max-width: 960px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+@media (min-width: 1280px) {
+  .content-grid--solo .match-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+    gap: 1px;
+    background: var(--border);
+  }
+
+  .content-grid--solo .match-row {
+    background: var(--surface);
+    border-bottom: none;
+  }
 }
 
 .clickable-team-pill {
-  padding: 5px 8px;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: background var(--transition), transform var(--transition);
+  transition: background var(--transition), border-color var(--transition), transform var(--transition);
 }
 
 .clickable-team-pill:hover {
   background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
   transform: translateY(-1px);
 }
 
@@ -2828,6 +2845,7 @@ html[data-theme="light"] .global-league-select optgroup {
 
 .team-modal-tabs {
   display: flex;
+  flex-shrink: 0;
   gap: 6px;
   padding: 8px 18px;
   border-bottom: 1px solid var(--border);
@@ -2951,4 +2969,174 @@ html[data-theme="light"] .global-league-select optgroup {
   border-radius: 3px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   flex-shrink: 0;
+}
+
+/* بطاقات الملخص السريع داخل نافذة النادي (الترتيب / المدرب / الهداف / الصانع) */
+.team-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.th-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  text-align: right;
+  transition: transform var(--transition), border-color var(--transition), background var(--transition);
+}
+
+button.th-card {
+  cursor: pointer;
+  font-family: inherit;
+  width: 100%;
+}
+
+button.th-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.th-card--rank {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(6, 182, 212, 0.10));
+  border-color: rgba(16, 185, 129, 0.30);
+}
+
+.th-card--coach {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.14), rgba(16, 185, 129, 0.08));
+  border-color: rgba(251, 191, 36, 0.30);
+}
+
+.th-card--scorer {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.14), rgba(16, 185, 129, 0.08));
+  border-color: rgba(59, 130, 246, 0.30);
+}
+
+.th-card--assist {
+  background: linear-gradient(135deg, rgba(244, 114, 182, 0.12), rgba(16, 185, 129, 0.08));
+  border-color: rgba(244, 114, 182, 0.28);
+}
+
+.th-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  font-weight: 900;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.th-content {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.th-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.th-value {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.th-sub {
+  font-size: 0.72rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.team-split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.team-split-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.team-split-title {
+  margin: 0 0 10px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.team-split-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+
+.team-split-stats > div {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.team-split-stats span {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.team-split-stats strong {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.team-quick-btn {
+  flex: 1;
+  min-width: 140px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform var(--transition), background var(--transition);
+}
+
+.team-quick-btn:hover {
+  background: rgba(16, 185, 129, 0.24);
+  transform: translateY(-1px);
 }

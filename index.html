@@ -192,43 +192,11 @@
       <div class="league-pills" id="leaguePills" aria-label="تصفية حسب البطولة"></div>
     </section>
 
-    <!-- المحتوى الرئيسي: جدول المباريات فقط في الواجهة -->
+    <!-- المحتوى الرئيسي: جدول المباريات فقط في الواجهة بملء الشاشة -->
     <div class="content-grid content-grid--solo">
       <section class="matches-column" id="matchesContainer" aria-live="polite" aria-label="قائمة المباريات">
         <!-- تُحقن المجموعات والبطاقات تلقائياً بواسطة app.js -->
       </section>
-
-      <aside class="sidebar" hidden aria-hidden="true">
-        <section class="side-card" id="featuredMatchCard" hidden>
-          <div class="side-card-head">
-            <h2 class="side-card-title">أبرز مواجهة</h2>
-            <span class="side-card-badge" id="featuredLeagueName">—</span>
-          </div>
-          <div id="featuredMatchBody"></div>
-        </section>
-
-        <section class="side-card">
-          <div class="side-card-head">
-            <h2 class="side-card-title">ترتيب الدوريات</h2>
-            <div class="side-head-actions">
-              <button type="button" class="link-btn" id="openQuickStatsBtn">الإحصائيات</button>
-              <button type="button" class="link-btn" id="expandStandingsBtn">الكل</button>
-            </div>
-          </div>
-          <div class="mini-league-tabs" id="miniLeagueTabs" role="tablist"></div>
-          <div class="mini-standings-wrap" id="miniStandingsBody">
-            <div class="mini-skeleton"></div>
-          </div>
-        </section>
-
-        <section class="side-card side-card--compact" id="favoritesCard">
-          <div class="side-card-head">
-            <h2 class="side-card-title">المباريات المحفوظة</h2>
-            <button type="button" class="link-btn" id="clearFavsBtn" hidden>مسح الكل</button>
-          </div>
-          <div id="favoritesSummary" class="fav-summary"></div>
-        </section>
-      </aside>
     </div>
   </main>
 

@@ -1052,6 +1052,7 @@
   // ---------------- بطاقة أبرز مواجهة ----------------
   function renderFeaturedMatch() {
     const card = document.getElementById("featuredMatchCard");
+    if (!card) return;
     if (state.matches.length === 0) {
       card.hidden = true;
       return;
@@ -1095,6 +1096,7 @@
   function renderFavoritesSummary() {
     const body = document.getElementById("favoritesSummary");
     const clearBtn = document.getElementById("clearFavsBtn");
+    if (!body || !clearBtn) return;
     const favMatches = state.matches.filter((m) => state.favorites.has(m.id));
     clearBtn.hidden = state.favorites.size === 0;
 
@@ -1126,22 +1128,24 @@
     const miniTabs = document.getElementById("miniLeagueTabs");
     const fullTabs = document.getElementById("fullStandingsTabs");
 
-    miniTabs.innerHTML = slugs
-      .map((slug) => {
-        const lg = window.LEAGUE_BY_SLUG?.[slug] || { nameAr: slug, logo: "" };
-        return `
-          <button
-            type="button"
-            class="mini-lg-tab ${state.activeStandingsSlug === slug ? "active" : ""}"
-            data-standings-slug="${escapeHtml(slug)}"
-            title="${escapeHtml(lg.nameAr)}"
-            aria-label="${escapeHtml(lg.nameAr)}"
-          >
-            ${renderLogoImg(lg.logo, lg.nameAr, "", true)}
-          </button>
-        `;
-      })
-      .join("");
+    if (miniTabs) {
+      miniTabs.innerHTML = slugs
+        .map((slug) => {
+          const lg = window.LEAGUE_BY_SLUG?.[slug] || { nameAr: slug, logo: "" };
+          return `
+            <button
+              type="button"
+              class="mini-lg-tab ${state.activeStandingsSlug === slug ? "active" : ""}"
+              data-standings-slug="${escapeHtml(slug)}"
+              title="${escapeHtml(lg.nameAr)}"
+              aria-label="${escapeHtml(lg.nameAr)}"
+            >
+              ${renderLogoImg(lg.logo, lg.nameAr, "", true)}
+            </button>
+          `;
+        })
+        .join("");
+    }
 
     fullTabs.innerHTML = slugs
       .map((slug) => {
@@ -1220,7 +1224,8 @@
       renderFullLeagueModalContent(slug, cached.data);
       if (hasFresh && state.activeLeagueView !== "scorers") return;
     } else {
-      document.getElementById("miniStandingsBody").innerHTML = `<div class="mini-skeleton"></div>`;
+      const miniEl = document.getElementById("miniStandingsBody");
+      if (miniEl) miniEl.innerHTML = `<div class="mini-skeleton"></div>`;
       if (state.activeLeagueView !== "scorers") {
         document.getElementById("fullStandingsBody").innerHTML = `<div class="mini-skeleton"></div>`;
       }
@@ -1241,7 +1246,8 @@
     } catch {
       if (!cached) {
         const errHtml = `<p class="modal-empty-msg">تعذّر تحميل بيانات هذا الدوري حالياً.</p>`;
-        document.getElementById("miniStandingsBody").innerHTML = errHtml;
+        const miniEl = document.getElementById("miniStandingsBody");
+        if (miniEl) miniEl.innerHTML = errHtml;
         if (state.activeLeagueView !== "scorers") {
           document.getElementById("fullStandingsBody").innerHTML = errHtml;
         }
@@ -1251,6 +1257,7 @@
 
   function renderMiniStandingsTable(rows, slug) {
     const miniBody = document.getElementById("miniStandingsBody");
+    if (!miniBody) return;
     if (!rows || rows.length === 0) {
       miniBody.innerHTML = `<p class="modal-empty-msg">لا تتوفر بيانات ترتيب حالياً.</p>`;
       return;
@@ -1610,6 +1617,15 @@
     });
   }
 
+  function translateStandingSummary(summary, lg) {
+    if (!summary) return "";
+    const m = String(summary).match(/^(\d+)(?:st|nd|rd|th)\s+in\s+(.+)$/i);
+    if (m) {
+      return `المركز ${m[1]} في ${lg?.nameAr || m[2]}`;
+    }
+    return summary;
+  }
+
   function renderTeamModalTab() {
     const ctx = state.activeTeamCtx;
     if (!ctx) return;
@@ -1625,7 +1641,13 @@
     const city = meta?.city || extra.city || "";
     const founded = meta?.founded || "—";
     const nickname = meta?.nickname || "—";
-    const standingSummary = extra.standingSummary || (stEntry ? `المركز ${stEntry.rank} في ${lg?.nameAr || ""}` : "");
+    const standingSummary = stEntry
+      ? `المركز ${stEntry.rank} في ${lg?.nameAr || "الدوري"} • ${stEntry.pts} نقطة`
+      : translateStandingSummary(extra.standingSummary, lg);
+
+    const matchTeam = (p) => (teamId && p.teamId === String(teamId)) || (teamEn && p.teamEn === teamEn);
+    const topScorer = (statsData?.scorers || []).find(matchTeam) || null;
+    const topAssist = (statsData?.assists || []).find(matchTeam) || null;
 
     const heroHtml = `
       <div class="team-hero">
@@ -1640,25 +1662,105 @@
       </div>
     `;
 
-    // تبويب 1: نظرة عامة والمدرب والإحصائيات
+    // تبويب 1: نظرة عامة شاملة (الترتيب + المدرب + الهداف + الصانع + الإحصائيات + على أرضه/خارج أرضه)
     if (state.activeTeamTab === "overview") {
       const nextEv = extra.nextEvent || null;
       const winPct = stEntry && stEntry.played > 0 ? Math.round((stEntry.wins / stEntry.played) * 100) : null;
+      const rs = extra.recordStats || null;
+      const hasHomeAway = rs && (rs.homeGamesPlayed > 0 || rs.awayGamesPlayed > 0);
+      const gd = stEntry ? stEntry.gd : rs ? rs.pointDifferential : null;
+      const gdStr = gd === null || gd === undefined ? "—" : gd > 0 ? `+${gd}` : String(gd);
+      const loadingTxt = extra.loading ? "جاري التحميل..." : "غير متاح";
+
       body.innerHTML = `
         ${heroHtml}
-        <div class="coach-feature-card">
-          <div class="coach-avatar" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
-            </svg>
+
+        <div class="team-highlights-grid">
+          <button type="button" class="th-card th-card--rank" data-switch-ttab="standings">
+            <span class="th-icon">${stEntry ? `#${stEntry.rank}` : "#"}</span>
+            <span class="th-content">
+              <span class="th-label">الترتيب في الدوري</span>
+              <strong class="th-value">${stEntry ? `المركز ${stEntry.rank} (${stEntry.pts} نقطة)` : loadingTxt}</strong>
+              <span class="th-sub">${stEntry ? `فارق الأهداف: ${gdStr} • عرض الترتيب` : escapeHtml(lg?.nameAr || "")}</span>
+            </span>
+          </button>
+
+          <div class="th-card th-card--coach">
+            <span class="th-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+              </svg>
+            </span>
+            <span class="th-content">
+              <span class="th-label">المدرب الفني</span>
+              <strong class="th-value">${escapeHtml(coachName)}</strong>
+              <span class="th-sub">${winPct !== null ? `نسبة الفوز: ${winPct}%` : "القيادة الفنية للفريق"}</span>
+            </span>
           </div>
-          <div class="coach-info">
-            <span class="tm-lbl">المدرب الفني</span>
-            <strong class="coach-name">${escapeHtml(coachName)}</strong>
-          </div>
-          ${winPct !== null ? `<span class="coach-win-pill">نسبة الفوز ${winPct}%</span>` : ""}
+
+          <button type="button" class="th-card th-card--scorer" data-switch-ttab="scorers">
+            <span class="th-icon" aria-hidden="true">⚽</span>
+            <span class="th-content">
+              <span class="th-label">هدّاف الفريق</span>
+              <strong class="th-value">${topScorer ? escapeHtml(topScorer.name) : loadingTxt}</strong>
+              <span class="th-sub">${topScorer ? `${topScorer.value} هدف (${escapeHtml(topScorer.matches)} مباراة)` : "اضغط لعرض هدافي الدوري"}</span>
+            </span>
+          </button>
+
+          <button type="button" class="th-card th-card--assist" data-switch-ttab="scorers">
+            <span class="th-icon" aria-hidden="true">🎯</span>
+            <span class="th-content">
+              <span class="th-label">أكثر صناعة أهداف</span>
+              <strong class="th-value">${topAssist ? escapeHtml(topAssist.name) : loadingTxt}</strong>
+              <span class="th-sub">${topAssist ? `${topAssist.value} أسيست (${escapeHtml(topAssist.matches)} مباراة)` : "اضغط لعرض الصنّاع"}</span>
+            </span>
+          </button>
         </div>
+
+        ${
+          stEntry
+            ? `
+          <div class="team-season-stats">
+            <div><span>لعب</span><strong>${stEntry.played}</strong></div>
+            <div><span>فاز</span><strong>${stEntry.wins}</strong></div>
+            <div><span>تعادل</span><strong>${stEntry.draws}</strong></div>
+            <div><span>خسر</span><strong>${stEntry.losses}</strong></div>
+            <div><span>له</span><strong>${stEntry.gf}</strong></div>
+            <div><span>عليه</span><strong>${stEntry.ga}</strong></div>
+            <div><span>فارق</span><strong style="direction:ltr">${gdStr}</strong></div>
+            <div><span>النقاط</span><strong class="pts-accent">${stEntry.pts}</strong></div>
+          </div>`
+            : ""
+        }
+
+        ${
+          hasHomeAway
+            ? `
+          <div class="team-split-grid">
+            <div class="team-split-card">
+              <h4 class="team-split-title">🏟️ إحصائيات على أرضه</h4>
+              <div class="team-split-stats">
+                <div><span>لعب</span><strong>${rs.homeGamesPlayed}</strong></div>
+                <div><span>فاز</span><strong>${rs.homeWins}</strong></div>
+                <div><span>تعادل</span><strong>${rs.homeTies}</strong></div>
+                <div><span>خسر</span><strong>${rs.homeLosses}</strong></div>
+                <div><span>له/عليه</span><strong style="direction:ltr">${rs.homePointsFor}:${rs.homePointsAgainst}</strong></div>
+              </div>
+            </div>
+            <div class="team-split-card">
+              <h4 class="team-split-title">✈️ إحصائيات خارج أرضه</h4>
+              <div class="team-split-stats">
+                <div><span>لعب</span><strong>${rs.awayGamesPlayed}</strong></div>
+                <div><span>فاز</span><strong>${rs.awayWins}</strong></div>
+                <div><span>تعادل</span><strong>${rs.awayTies}</strong></div>
+                <div><span>خسر</span><strong>${rs.awayLosses}</strong></div>
+                <div><span>له/عليه</span><strong style="direction:ltr">${rs.awayPointsFor}:${rs.awayPointsAgainst}</strong></div>
+              </div>
+            </div>
+          </div>`
+            : ""
+        }
 
         <div class="team-meta-grid">
           <div class="team-meta-card">
@@ -1680,21 +1782,6 @@
         </div>
 
         ${
-          stEntry
-            ? `
-          <div class="team-season-stats">
-            <div><span>لعب</span><strong>${stEntry.played}</strong></div>
-            <div><span>فاز</span><strong>${stEntry.wins}</strong></div>
-            <div><span>تعادل</span><strong>${stEntry.draws}</strong></div>
-            <div><span>خسر</span><strong>${stEntry.losses}</strong></div>
-            <div><span>له</span><strong>${stEntry.gf}</strong></div>
-            <div><span>عليه</span><strong>${stEntry.ga}</strong></div>
-            <div><span>النقاط</span><strong class="pts-accent">${stEntry.pts}</strong></div>
-          </div>`
-            : ""
-        }
-
-        ${
           nextEv
             ? `
           <div class="team-next-match">
@@ -1706,6 +1793,12 @@
           </div>`
             : ""
         }
+
+        <div class="team-quick-links">
+          <button type="button" class="team-quick-btn" data-switch-ttab="standings">📊 جدول الترتيب الكامل</button>
+          <button type="button" class="team-quick-btn" data-switch-ttab="scorers">⚽ الهدافين والصنّاع</button>
+          <button type="button" class="team-quick-btn" data-switch-ttab="squad">👥 قائمة اللاعبين (${Array.isArray(extra.roster) ? extra.roster.length : 0})</button>
+        </div>
       `;
       return;
     }
@@ -1966,11 +2059,43 @@
           }))
         : [];
 
+      const rawStats = tData?.record?.items?.[0]?.stats;
+      let recordStats = null;
+      if (Array.isArray(rawStats) && rawStats.length > 0) {
+        const sMap = {};
+        rawStats.forEach((s) => {
+          if (s && s.name) sMap[s.name] = Number(s.value ?? 0);
+        });
+        recordStats = {
+          gamesPlayed: sMap.gamesPlayed ?? 0,
+          wins: sMap.wins ?? 0,
+          ties: sMap.ties ?? 0,
+          losses: sMap.losses ?? 0,
+          pointsFor: sMap.pointsFor ?? 0,
+          pointsAgainst: sMap.pointsAgainst ?? 0,
+          pointDifferential: sMap.pointDifferential ?? 0,
+          points: sMap.points ?? 0,
+          homeGamesPlayed: sMap.homeGamesPlayed ?? 0,
+          homeWins: sMap.homeWins ?? 0,
+          homeTies: sMap.homeTies ?? 0,
+          homeLosses: sMap.homeLosses ?? 0,
+          homePointsFor: sMap.homePointsFor ?? 0,
+          homePointsAgainst: sMap.homePointsAgainst ?? 0,
+          awayGamesPlayed: sMap.awayGamesPlayed ?? 0,
+          awayWins: sMap.awayWins ?? 0,
+          awayTies: sMap.awayTies ?? 0,
+          awayLosses: sMap.awayLosses ?? 0,
+          awayPointsFor: sMap.awayPointsFor ?? 0,
+          awayPointsAgainst: sMap.awayPointsAgainst ?? 0,
+        };
+      }
+
       const merged = {
         logo: tData?.logos?.[0]?.href || "",
         stadium: tData?.franchise?.venue?.fullName || "",
         city: tData?.franchise?.venue?.address?.city || "",
         standingSummary: tData?.standingSummary || "",
+        recordStats,
         nextEvent,
         roster,
         loading: false,
@@ -2488,6 +2613,14 @@
         return;
       }
 
+      const switchTtab = e.target.closest("[data-switch-ttab]");
+      if (switchTtab) {
+        state.activeTeamTab = switchTtab.dataset.switchTtab || "overview";
+        updateTeamTabsUI();
+        renderTeamModalTab();
+        return;
+      }
+
       const teamTab = e.target.closest(".team-tab");
       if (teamTab) {
         state.activeTeamTab = teamTab.dataset.ttab || "overview";
@@ -2542,11 +2675,11 @@
     });
 
     // فتح نافذة الترتيب والإحصائيات والهدافين
-    document.getElementById("openStandingsBtn").addEventListener("click", () => {
+    document.getElementById("openStandingsBtn")?.addEventListener("click", () => {
       openModal("standingsModal");
       loadStandings(state.activeStandingsSlug, "table");
     });
-    document.getElementById("expandStandingsBtn").addEventListener("click", () => {
+    document.getElementById("expandStandingsBtn")?.addEventListener("click", () => {
       openModal("standingsModal");
       loadStandings(state.activeStandingsSlug, "table");
     });
@@ -2560,7 +2693,7 @@
     });
 
     // مسح المفضلة
-    document.getElementById("clearFavsBtn").addEventListener("click", () => {
+    document.getElementById("clearFavsBtn")?.addEventListener("click", () => {
       state.favorites.clear();
       saveJSON(STORAGE_KEYS.favorites, []);
       renderAllViews();
