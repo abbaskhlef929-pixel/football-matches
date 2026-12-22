@@ -2712,3 +2712,87 @@ html[data-theme="light"] .attack-bar-track {
     text-align: center;
   }
 }
+
+
+/* ============================================================
+   قائمة جلب جدول أي دوري أو منتخب (75+ بطولة) + حماية النسخ
+   برعاية عباس خليف
+   ============================================================ */
+body {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+}
+
+input, textarea, select {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  user-select: text;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+.global-league-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.global-league-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.global-league-select {
+  flex: 1;
+  min-width: 240px;
+  max-width: 420px;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.global-league-select:hover,
+.global-league-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.global-league-select option,
+.global-league-select optgroup {
+  background: #0a1822;
+  color: #f0fdf9;
+}
+
+html[data-theme="light"] .global-league-select option,
+html[data-theme="light"] .global-league-select optgroup {
+  background: #ffffff;
+  color: #062a2b;
+}
+
+@media (max-width: 600px) {
+  .global-league-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .global-league-select {
+    max-width: 100%;
+    min-width: 0;
+  }
+}

@@ -25,6 +25,7 @@
     selectedDate: getTodayDateStr(),
     statusFilter: "all", // all | live | pre | post | fav
     leagueFilter: "all",
+    selectedSourceSlug: "all", // all | any ESPN league/national slug
     searchQuery: "",
     matches: [],
     prevScores: new Map(),
@@ -223,7 +224,7 @@
   function sanitizeLogoUrl(url) {
     if (!url || typeof url !== "string") return "";
     if (url.includes("default-team-logo-500.png")) return "";
-    return url;
+    return typeof window.SAFE_URL === "function" ? window.SAFE_URL(url) : url;
   }
 
   function getThemedLogoUrl(url, isLeague = false) {
@@ -447,6 +448,8 @@
   // ---------------- جلب بيانات المباريات الحية (فوري عبر الكاش + تحديث بالخلفية) ----------------
   async function fetchMatches({ silent = false, dateOverride = null } = {}) {
     const targetDate = dateOverride || state.selectedDate;
+    const sourceSlug = state.selectedSourceSlug || "all";
+    const cacheKey = sourceSlug === "all" ? targetDate : `${targetDate}__${sourceSlug}`;
 
     // إذا كان تحديثاً تلقائياً صامتاً وهناك طلب جارٍ، نتجاهل التكرار
     if (silent && state.isFetching) return;
@@ -460,7 +463,7 @@
       }
     }
 
-    const cached = state.matchesCache[targetDate];
+    const cached = state.matchesCache[cacheKey];
     const hasCache = cached && Array.isArray(cached.events) && cached.events.length > 0;
 
     // إظهار الكاش فوراً خلال 0ms بدون انتظار الشبكة
@@ -486,17 +489,17 @@
 
     try {
       const apiDate = toApiDate(targetDate);
-      const url = `${API_BASE}/all/scoreboard?dates=${apiDate}`;
+      const url = `${API_BASE}/${encodeURIComponent(sourceSlug)}/scoreboard?dates=${apiDate}`;
       const res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
       const rawEvents = Array.isArray(data.events) ? data.events : [];
       // حفظ النسخة المختصرة في الكاش المحلي للعرض الفوري لاحقاً
-      state.matchesCache[targetDate] = { fetchedAt: Date.now(), events: rawEvents };
+      state.matchesCache[cacheKey] = { fetchedAt: Date.now(), events: rawEvents };
       pruneMatchesCache();
 
-      if (targetDate !== state.selectedDate) return;
+      if (targetDate !== state.selectedDate || sourceSlug !== (state.selectedSourceSlug || "all")) return;
 
       const parsed = rawEvents.map(normalizeEvent).filter(Boolean);
 
@@ -2394,10 +2397,23 @@
       state.selectedDate = getTodayDateStr();
       state.statusFilter = "all";
       state.leagueFilter = "all";
+      state.selectedSourceSlug = "all";
+      const glSel = document.getElementById("globalLeagueSelect");
+      if (glSel) glSel.value = "all";
       renderDateStrip();
       updateStatusTabUI();
       fetchMatches();
     });
+
+    // اختيار أي دوري أو بطولة منتخبات مباشرة لجلب جدولها
+    const glSel = document.getElementById("globalLeagueSelect");
+    if (glSel) {
+      glSel.addEventListener("change", () => {
+        state.selectedSourceSlug = glSel.value || "all";
+        state.leagueFilter = "all";
+        fetchMatches();
+      });
+    }
 
     // تحديث فوري عند العودة لتبويب المتصفح
     document.addEventListener("visibilitychange", () => {
@@ -2407,9 +2423,36 @@
     });
   }
 
+  function populateGlobalLeagueSelect() {
+    const sel = document.getElementById("globalLeagueSelect");
+    if (!sel) return;
+    const clubSlugs = Array.isArray(cfg.standingsLeagues) ? cfg.standingsLeagues : [];
+    const natSlugs = Array.isArray(cfg.nationalLeagues) ? cfg.nationalLeagues : [];
+
+    const mkOpts = (list) =>
+      list
+        .map((slug) => {
+          const lg = window.LEAGUE_BY_SLUG?.[slug];
+          const label = lg ? `${lg.nameAr}${lg.countryAr ? ` (${lg.countryAr})` : ""}` : slug;
+          return `<option value="${escapeHtml(slug)}">${escapeHtml(label)}</option>`;
+        })
+        .join("");
+
+    sel.innerHTML = `
+      <option value="all">جميع مباريات اليوم (تلقائي)</option>
+      <optgroup label="الدوريات والأندية العالمية (${clubSlugs.length})">
+        ${mkOpts(clubSlugs)}
+      </optgroup>
+      <optgroup label="المنتخبات والبطولات الدولية (${natSlugs.length})">
+        ${mkOpts(natSlugs)}
+      </optgroup>
+    `;
+  }
+
   // ---------------- التهيئة ----------------
   function init() {
     applyBrandingAndTheme();
+    populateGlobalLeagueSelect();
     renderDateStrip();
     bindEvents();
     fetchMatches();
