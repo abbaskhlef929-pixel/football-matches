@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>جدول المباريات — مواعيد ونتائج مباشرة لحظة بلحظة</title>
+  <meta name="description" content="جدول مباريات كرة القدم اليوم وغداً وأمس مع النتائج المباشرة وشعارات الأندية والبطولات الحقيقية وترتيب الدوريات وتحديث تلقائي مستمر." />
+  <meta name="theme-color" content="#0b1116" />
+
+  <!-- خط عربي حديث وواضح مع أرقام متساوية العرض -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310b981'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%230b1116' stroke-width='2.2'/%3E%3Cpath d='M16 7l3 4-3 3-3-3 3-4zm0 18l-3-4 3-3 3 3-3 4zM7 16l4-3 3 3-3 3-4-3zm18 0l-4 3-3-3 3-3 4 3z' fill='%230b1116'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <!-- الشريط العلوي -->
+  <header class="topbar" id="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand" id="brandHome" aria-label="العودة للرئيسية">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9.5" />
+            <polygon points="12,7 15.8,9.8 14.3,14.3 9.7,14.3 8.2,9.8" />
+            <line x1="12" y1="2.5" x2="12" y2="7" />
+            <line x1="20.8" y1="8.8" x2="15.8" y2="9.8" />
+            <line x1="17.8" y1="19.6" x2="14.3" y2="14.3" />
+            <line x1="6.2" y1="19.6" x2="9.7" y2="14.3" />
+            <line x1="3.2" y1="8.8" x2="8.2" y2="9.8" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title" id="siteTitle">جدول المباريات</span>
+          <span class="brand-sub" id="siteSubtitle">مواعيد ونتائج مباريات كرة القدم بتحديث تلقائي</span>
+        </span>
+      </a>
+
+      <!-- شريط البحث (يتمدد في الحاسوب) -->
+      <div class="search-wrap" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="20" y1="20" x2="16.2" y2="16.2" />
+        </svg>
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="ابحث عن فريق أو بطولة..."
+          autocomplete="off"
+          aria-label="ابحث عن فريق أو بطولة"
+        />
+        <button type="button" id="searchClear" class="search-clear" hidden aria-label="مسح البحث">×</button>
+      </div>
+
+      <!-- أزرار التحكم السريعة -->
+      <div class="topbar-actions">
+        <button type="button" id="refreshBtn" class="refresh-pill" title="تحديث النتائج الآن" aria-label="تحديث النتائج الآن">
+          <svg class="refresh-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+          <span class="refresh-label" id="refreshCountdown">30ث</span>
+        </button>
+
+        <button type="button" id="openStandingsBtn" class="icon-btn icon-btn--text" title="جدول الترتيب" aria-label="عرض جدول ترتيب الدوريات">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3h18v18H3z" />
+            <path d="M3 9h18M3 15h18M9 9v12" />
+          </svg>
+          <span class="btn-label-desktop">الترتيب</span>
+        </button>
+
+        <button type="button" id="themeToggleBtn" class="icon-btn" title="تبديل المظهر الليلي / النهاري" aria-label="تبديل المظهر">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+
+        <button type="button" id="openSettingsBtn" class="icon-btn" title="تخصيص الموقع والإعدادات" aria-label="الإعدادات">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-wrap" id="top">
+    <!-- عنوان الصفحة الرئيسي + شريط حالة التحديث والمنطقة الزمنية -->
+    <section class="page-head" aria-label="ملخص جدول اليوم">
+      <div class="page-head-info">
+        <h1 class="page-title" id="pageHeading">مباريات اليوم</h1>
+        <p class="page-meta" id="pageMeta">
+          <span id="currentDateLabel">—</span>
+          <span class="meta-dot" aria-hidden="true">•</span>
+          <span id="tzLabel">—</span>
+          <span class="meta-dot" aria-hidden="true">•</span>
+          <span id="lastUpdatedLabel">جاري التحميل...</span>
+        </p>
+      </div>
+      <div class="head-stats" id="headStats">
+        <div class="stat-chip">
+          <span class="stat-num" id="statTotal">0</span>
+          <span class="stat-lbl">مباراة</span>
+        </div>
+        <div class="stat-chip stat-chip--live" id="statLiveChip">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span class="stat-num" id="statLive">0</span>
+          <span class="stat-lbl">مباشر</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- شريط اختيار التاريخ -->
+    <section class="date-bar" aria-label="اختيار اليوم">
+      <div class="date-strip" id="dateStrip" role="tablist"></div>
+      <label class="date-picker-btn" title="اختيار أي تاريخ من التقويم">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        <span class="picker-text">تاريخ آخر</span>
+        <input type="date" id="datePickerInput" aria-label="اختر تاريخاً محدداً" />
+      </label>
+    </section>
+
+    <!-- شريط تصفية الحالة والبطولات -->
+    <section class="filters-bar" aria-label="تصفية المباريات">
+      <div class="status-tabs" id="statusTabs" role="tablist">
+        <button type="button" class="status-tab active" data-filter="all" role="tab" aria-selected="true">
+          الكل <span class="tab-count" id="cntAll">0</span>
+        </button>
+        <button type="button" class="status-tab status-tab--live" data-filter="live" role="tab" aria-selected="false">
+          <span class="live-dot" aria-hidden="true"></span>
+          مباشر <span class="tab-count" id="cntLive">0</span>
+        </button>
+        <button type="button" class="status-tab" data-filter="pre" role="tab" aria-selected="false">
+          قادمة <span class="tab-count" id="cntPre">0</span>
+        </button>
+        <button type="button" class="status-tab" data-filter="post" role="tab" aria-selected="false">
+          انتهت <span class="tab-count" id="cntPost">0</span>
+        </button>
+        <button type="button" class="status-tab" data-filter="fav" role="tab" aria-selected="false">
+          ★ المفضلة <span class="tab-count" id="cntFav">0</span>
+        </button>
+      </div>
+
+      <div class="league-pills" id="leaguePills" aria-label="تصفية حسب البطولة"></div>
+    </section>
+
+    <!-- المحتوى الرئيسي: قائمة المباريات + العمود الجانبي -->
+    <div class="content-grid">
+      <section class="matches-column" id="matchesContainer" aria-live="polite" aria-label="قائمة المباريات">
+        <!-- تُحقن المجموعات والبطاقات تلقائياً بواسطة app.js -->
+      </section>
+
+      <aside class="sidebar" aria-label="أبرز المباريات وجدول الترتيب">
+        <!-- بطاقة أبرز مباراة -->
+        <section class="side-card" id="featuredMatchCard" hidden>
+          <div class="side-card-head">
+            <h2 class="side-card-title">أبرز مواجهة</h2>
+            <span class="side-card-badge" id="featuredLeagueName">—</span>
+          </div>
+          <div id="featuredMatchBody"></div>
+        </section>
+
+        <!-- بطاقة الترتيب السريع -->
+        <section class="side-card">
+          <div class="side-card-head">
+            <h2 class="side-card-title">ترتيب الدوريات</h2>
+            <button type="button" class="link-btn" id="expandStandingsBtn">عرض الكل</button>
+          </div>
+          <div class="mini-league-tabs" id="miniLeagueTabs" role="tablist"></div>
+          <div class="mini-standings-wrap" id="miniStandingsBody">
+            <div class="mini-skeleton"></div>
+          </div>
+        </section>
+
+        <!-- بطاقة معلومات سريعة عن المفضلة -->
+        <section class="side-card side-card--compact" id="favoritesCard">
+          <div class="side-card-head">
+            <h2 class="side-card-title">المباريات المحفوظة</h2>
+            <button type="button" class="link-btn" id="clearFavsBtn" hidden>مسح الكل</button>
+          </div>
+          <div id="favoritesSummary" class="fav-summary">
+            اضغط على النجمة بجانب أي مباراة لحفظها ومتابعتها بسرعة.
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- تذييل نظيف بدون حقوق أو علامات مائية -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p id="footerCopy">مفتوح المصدر للاستخدام الحر — بدون حقوق نشر أو علامات مائية</p>
+      <div class="footer-links">
+        <span id="footerStatus">التحديث التلقائي مفعّل</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- نافذة تفاصيل المباراة -->
+  <div class="modal-backdrop" id="matchModal" hidden role="dialog" aria-modal="true" aria-labelledby="matchModalTitle">
+    <div class="modal modal--wide">
+      <div class="modal-topbar">
+        <div class="modal-league-info" id="modalLeagueInfo"></div>
+        <div class="modal-topbar-actions">
+          <button type="button" class="icon-btn icon-btn--sm" id="modalFavBtn" title="إضافة للمفضلة" aria-label="إضافة للمفضلة">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn icon-btn--sm" data-close-modal="matchModal" aria-label="إغلاق">×</button>
+        </div>
+      </div>
+
+      <div class="match-hero" id="matchModalHero">
+        <h2 id="matchModalTitle" class="sr-only">تفاصيل المباراة</h2>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button type="button" class="modal-tab active" data-mtab="events" role="tab" aria-selected="true">الأحداث</button>
+        <button type="button" class="modal-tab" data-mtab="stats" role="tab" aria-selected="false">الإحصائيات</button>
+        <button type="button" class="modal-tab" data-mtab="lineups" role="tab" aria-selected="false">التشكيلة</button>
+      </div>
+
+      <div class="modal-body" id="matchModalBody"></div>
+    </div>
+  </div>
+
+  <!-- نافذة الترتيب الكامل -->
+  <div class="modal-backdrop" id="standingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="standingsModalTitle">
+    <div class="modal modal--xl">
+      <div class="modal-topbar">
+        <h2 class="modal-title" id="standingsModalTitle">جدول ترتيب الدوريات</h2>
+        <button type="button" class="icon-btn icon-btn--sm" data-close-modal="standingsModal" aria-label="إغلاق">×</button>
+      </div>
+      <div class="standings-modal-tabs" id="fullStandingsTabs" role="tablist"></div>
+      <div class="modal-body" id="fullStandingsBody"></div>
+    </div>
+  </div>
+
+  <!-- نافذة الإعدادات وتخصيص الموقع -->
+  <div class="modal-backdrop" id="settingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal">
+      <div class="modal-topbar">
+        <h2 class="modal-title" id="settingsModalTitle">تخصيص الموقع والإعدادات</h2>
+        <button type="button" class="icon-btn icon-btn--sm" data-close-modal="settingsModal" aria-label="إغلاق">×</button>
+      </div>
+      <form class="modal-body settings-form" id="settingsForm">
+        <div class="form-group">
+          <label for="settingSiteName">اسم موقعك</label>
+          <input type="text" id="settingSiteName" class="form-control" maxlength="50" placeholder="جدول المباريات" />
+          <small class="form-hint">يمكنك تغييره بشكل دائم لجميع الزوار عبر ملف <code>config.js</code>.</small>
+        </div>
+
+        <div class="form-group">
+          <label for="settingSiteSubtitle">الوصف المختصر</label>
+          <input type="text" id="settingSiteSubtitle" class="form-control" maxlength="80" placeholder="نتائج ومواعيد حية بتحديث تلقائي" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="settingTimezone">المنطقة الزمنية</label>
+            <select id="settingTimezone" class="form-control"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="settingRefresh">سرعة التحديث التلقائي</label>
+            <select id="settingRefresh" class="form-control">
+              <option value="15">كل 15 ثانية</option>
+              <option value="30">كل 30 ثانية</option>
+              <option value="60">كل دقيقة</option>
+              <option value="120">كل دقيقتين</option>
+              <option value="0">إيقاف التحديث التلقائي</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="switch-row">
+          <span>
+            <strong>إظهار الاسم الإنجليزي بجانب العربي</strong>
+            <small>مفيد للبحث أو عرض الأسماء الأصلية للبطولات والأندية.</small>
+          </span>
+          <input type="checkbox" id="settingShowOriginal" />
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>تنبيهات الأهداف للمباريات المفضلة</strong>
+            <small>إرسال إشعار من المتصفح عند تسجيل هدف في مباراة مفضلة.</small>
+          </span>
+          <input type="checkbox" id="settingNotifications" />
+        </label>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+          <button type="button" class="btn btn-ghost" id="resetSettingsBtn">استعادة الافتراضي</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- إشعار منبثق صغير (Toast) -->
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+  <script src="./config.js"></script>
+  <script src="./data-ar.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
