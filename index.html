@@ -3,41 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>جدول المباريات — مواعيد ونتائج مباشرة لحظة بلحظة</title>
-  <meta name="description" content="جدول مباريات كرة القدم اليوم وغداً وأمس مع النتائج المباشرة وشعارات الأندية والبطولات الحقيقية وترتيب الدوريات وتحديث تلقائي مستمر." />
-  <meta name="theme-color" content="#0b1116" />
+  <title>جدول المباريات — برعاية عـبـاس | نتائج مباشرة وترتيب الدوريات</title>
+  <meta name="description" content="جدول مباريات كرة القدم برعاية عـبـاس: نتائج مباشرة بتحديث تلقائي، ترتيب أكثر من 30 دوري عالمي وعربي، إحصائيات كل دوري، الهدافين، المدربين ومعلومات الفرق." />
+  <meta name="theme-color" content="#07131a" />
+
+  <!-- تسريع الاتصال بالخوادم وتحميل الشعارات والبيانات فوراً -->
+  <link rel="preconnect" href="https://site.api.espn.com" crossorigin />
+  <link rel="dns-prefetch" href="https://site.api.espn.com" />
+  <link rel="preconnect" href="https://a.espncdn.com" crossorigin />
+  <link rel="dns-prefetch" href="https://a.espncdn.com" />
+  <link rel="preload" as="image" href="./logo.jpg" />
 
   <!-- خط عربي حديث وواضح مع أرقام متساوية العرض -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./styles.css" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310b981'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%230b1116' stroke-width='2.2'/%3E%3Cpath d='M16 7l3 4-3 3-3-3 3-4zm0 18l-3-4 3-3 3 3-3 4zM7 16l4-3 3 3-3 3-4-3zm18 0l-4 3-3-3 3-3 4 3z' fill='%230b1116'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/jpeg" href="./logo.jpg" />
+  <link rel="apple-touch-icon" href="./logo.jpg" />
 </head>
 <body>
-  <!-- الشريط العلوي -->
+  <!-- خلفية إضاءة محيطية ناعمة لإبراز التصميم الزجاجي -->
+  <div class="bg-ambient" aria-hidden="true">
+    <span class="ambient-orb orb-1"></span>
+    <span class="ambient-orb orb-2"></span>
+    <span class="ambient-orb orb-3"></span>
+  </div>
+
+  <!-- الشريط العلوي الزجاجي -->
   <header class="topbar" id="topbar">
     <div class="container topbar-inner">
       <a href="#top" class="brand" id="brandHome" aria-label="العودة للرئيسية">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9.5" />
-            <polygon points="12,7 15.8,9.8 14.3,14.3 9.7,14.3 8.2,9.8" />
-            <line x1="12" y1="2.5" x2="12" y2="7" />
-            <line x1="20.8" y1="8.8" x2="15.8" y2="9.8" />
-            <line x1="17.8" y1="19.6" x2="14.3" y2="14.3" />
-            <line x1="6.2" y1="19.6" x2="9.7" y2="14.3" />
-            <line x1="3.2" y1="8.8" x2="8.2" y2="9.8" />
-          </svg>
+        <span class="brand-mark brand-mark--photo">
+          <img src="./logo.jpg" alt="شعار الموقع" width="44" height="44" decoding="async" fetchpriority="high" />
         </span>
         <span class="brand-text">
-          <span class="brand-title" id="siteTitle">جدول المباريات</span>
-          <span class="brand-sub" id="siteSubtitle">مواعيد ونتائج مباريات كرة القدم بتحديث تلقائي</span>
+          <span class="brand-title-row">
+            <span class="brand-title" id="siteTitle">جدول المباريات</span>
+            <span class="sponsor-badge" id="sponsorBadge">برعاية عـبـاس</span>
+          </span>
+          <span class="brand-sub" id="siteSubtitle">نتائج مباشرة، ترتيب الدوريات، الهدافين وإحصائيات الفرق</span>
         </span>
       </a>
 
-      <!-- شريط البحث (يتمدد في الحاسوب) -->
+      <!-- شريط البحث -->
       <div class="search-wrap" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
@@ -72,6 +82,15 @@
           <span class="btn-label-desktop">الترتيب</span>
         </button>
 
+        <button type="button" id="openStatsBtn" class="icon-btn icon-btn--text icon-btn--accent" title="إحصائيات الدوريات والهدافين" aria-label="إحصائيات الدوريات والهدافين">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 20V10" />
+            <path d="M12 20V4" />
+            <path d="M6 20v-6" />
+          </svg>
+          <span class="btn-label-desktop">الهدافين</span>
+        </button>
+
         <button type="button" id="themeToggleBtn" class="icon-btn" title="تبديل المظهر الليلي / النهاري" aria-label="تبديل المظهر">
           <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4" />
@@ -94,9 +113,12 @@
 
   <main class="container main-wrap" id="top">
     <!-- عنوان الصفحة الرئيسي + شريط حالة التحديث والمنطقة الزمنية -->
-    <section class="page-head" aria-label="ملخص جدول اليوم">
+    <section class="page-head glass-panel" aria-label="ملخص جدول اليوم">
       <div class="page-head-info">
-        <h1 class="page-title" id="pageHeading">مباريات اليوم</h1>
+        <div class="page-title-row">
+          <h1 class="page-title" id="pageHeading">مباريات اليوم</h1>
+          <span class="sponsor-pill-mobile">برعاية عـبـاس</span>
+        </div>
         <p class="page-meta" id="pageMeta">
           <span id="currentDateLabel">—</span>
           <span class="meta-dot" aria-hidden="true">•</span>
@@ -114,6 +136,10 @@
           <span class="live-dot" aria-hidden="true"></span>
           <span class="stat-num" id="statLive">0</span>
           <span class="stat-lbl">مباشر</span>
+        </div>
+        <div class="stat-chip stat-chip--leagues">
+          <span class="stat-num" id="statLeagues">0</span>
+          <span class="stat-lbl">بطولة</span>
         </div>
       </div>
     </section>
@@ -177,12 +203,16 @@
         <section class="side-card">
           <div class="side-card-head">
             <h2 class="side-card-title">ترتيب الدوريات</h2>
-            <button type="button" class="link-btn" id="expandStandingsBtn">عرض الكل</button>
+            <div class="side-head-actions">
+              <button type="button" class="link-btn" id="openQuickStatsBtn">الإحصائيات</button>
+              <button type="button" class="link-btn" id="expandStandingsBtn">الكل</button>
+            </div>
           </div>
           <div class="mini-league-tabs" id="miniLeagueTabs" role="tablist"></div>
           <div class="mini-standings-wrap" id="miniStandingsBody">
             <div class="mini-skeleton"></div>
           </div>
+          <p class="mini-hint">اضغط على أي فريق لعرض معلوماته والمدرب والتشكيلة</p>
         </section>
 
         <!-- بطاقة معلومات سريعة عن المفضلة -->
@@ -199,11 +229,15 @@
     </div>
   </main>
 
-  <!-- تذييل نظيف بدون حقوق أو علامات مائية -->
+  <!-- تذييل زجاجي أنيق مع عبارة برعاية عباس -->
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p id="footerCopy">مفتوح المصدر للاستخدام الحر — بدون حقوق نشر أو علامات مائية</p>
+      <div class="footer-brand">
+        <img src="./logo.jpg" alt="شعار الموقع" class="footer-logo" width="32" height="32" loading="lazy" decoding="async" />
+        <p id="footerCopy">جدول المباريات • برعاية عـبـاس — مواعيد ونتائج كرة القدم لحظة بلحظة</p>
+      </div>
       <div class="footer-links">
+        <span class="footer-sponsor-chip">برعاية عـبـاس</span>
         <span id="footerStatus">التحديث التلقائي مفعّل</span>
       </div>
     </div>
@@ -238,15 +272,31 @@
     </div>
   </div>
 
-  <!-- نافذة الترتيب الكامل -->
+  <!-- نافذة الترتيب الكامل + إحصائيات الدوري + الهدافين -->
   <div class="modal-backdrop" id="standingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="standingsModalTitle">
     <div class="modal modal--xl">
       <div class="modal-topbar">
-        <h2 class="modal-title" id="standingsModalTitle">جدول ترتيب الدوريات</h2>
+        <h2 class="modal-title" id="standingsModalTitle">الدوريات — الترتيب والإحصائيات والهدافين</h2>
         <button type="button" class="icon-btn icon-btn--sm" data-close-modal="standingsModal" aria-label="إغلاق">×</button>
       </div>
       <div class="standings-modal-tabs" id="fullStandingsTabs" role="tablist"></div>
+      <div class="modal-tabs league-view-tabs" id="leagueViewTabs" role="tablist">
+        <button type="button" class="league-view-tab active" data-lview="table" role="tab" aria-selected="true">جدول الترتيب</button>
+        <button type="button" class="league-view-tab" data-lview="stats" role="tab" aria-selected="false">إحصائيات الدوري</button>
+        <button type="button" class="league-view-tab" data-lview="scorers" role="tab" aria-selected="false">الهدافين والصنّاع</button>
+      </div>
       <div class="modal-body" id="fullStandingsBody"></div>
+    </div>
+  </div>
+
+  <!-- نافذة معلومات الفريق والمدرب والتشكيلة -->
+  <div class="modal-backdrop" id="teamModal" hidden role="dialog" aria-modal="true" aria-labelledby="teamModalTitle">
+    <div class="modal modal--wide">
+      <div class="modal-topbar">
+        <h2 class="modal-title" id="teamModalTitle">معلومات الفريق</h2>
+        <button type="button" class="icon-btn icon-btn--sm" data-close-modal="teamModal" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-body" id="teamModalBody"></div>
     </div>
   </div>
 

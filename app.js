@@ -12,6 +12,10 @@
     settings: "ms_settings_v1",
     favorites: "ms_favorites_v1",
     leagueCache: "ms_league_cache_v1",
+    matchesCache: "ms_matches_cache_v2",
+    standingsCache: "ms_standings_cache_v2",
+    statsCache: "ms_stats_cache_v2",
+    teamCache: "ms_team_cache_v2",
     theme: "ms_theme_v1",
   };
 
@@ -26,12 +30,17 @@
     prevScores: new Map(),
     flashedIds: new Set(),
     leagueCache: loadJSON(STORAGE_KEYS.leagueCache, {}),
+    matchesCache: loadJSON(STORAGE_KEYS.matchesCache, {}),
     favorites: new Set(loadJSON(STORAGE_KEYS.favorites, [])),
-    standingsCache: new Map(), // slug -> { fetchedAt, data }
+    standingsCache: new Map(Object.entries(loadJSON(STORAGE_KEYS.standingsCache, {}))),
+    leagueStatsCache: new Map(Object.entries(loadJSON(STORAGE_KEYS.statsCache, {}))),
+    teamCache: new Map(Object.entries(loadJSON(STORAGE_KEYS.teamCache, {}))),
     activeStandingsSlug: (cfg.standingsLeagues && cfg.standingsLeagues[0]) || "eng.1",
+    activeLeagueView: "table", // table | stats | scorers
     activeModalMatchId: null,
     activeModalTab: "events",
     lastMatchSummary: null,
+    fetchAbortCtrl: null,
     countdown: 30,
     timerId: null,
     isFetching: false,
@@ -227,13 +236,14 @@
     return clean;
   }
 
-  function renderLogoImg(url, alt, className, isLeague = false) {
+  function renderLogoImg(url, alt, className, isLeague = false, eager = true) {
     const baseUrl = sanitizeLogoUrl(url);
     const themedUrl = getThemedLogoUrl(url, isLeague);
     const fallback = makeFallbackSvg(alt, isLeague);
     const src = themedUrl || fallback;
     const altFallback = themedUrl !== baseUrl && baseUrl ? baseUrl : fallback;
-    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" class="${className}" loading="lazy" decoding="async" data-base-src="${escapeHtml(baseUrl)}" data-fallback="${escapeHtml(fallback)}" onerror="if(this.dataset.altTried!=='1'&&this.dataset.altSrc){this.dataset.altTried='1';this.src=this.dataset.altSrc;}else{this.onerror=null;this.src=this.dataset.fallback;}" data-alt-src="${escapeHtml(altFallback)}" />`;
+    const loadingAttr = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" class="${className}" ${loadingAttr} decoding="async" data-base-src="${escapeHtml(baseUrl)}" data-fallback="${escapeHtml(fallback)}" onerror="if(this.dataset.altTried!=='1'&&this.dataset.altSrc){this.dataset.altTried='1';this.src=this.dataset.altSrc;}else{this.onerror=null;this.src=this.dataset.fallback;}" data-alt-src="${escapeHtml(altFallback)}" />`;
   }
 
   function translateTeam(enName) {
@@ -415,30 +425,83 @@
     document.getElementById("datePickerInput").value = state.selectedDate;
   }
 
-  // ---------------- جلب بيانات المباريات الحية ----------------
-  async function fetchMatches({ silent = false } = {}) {
-    if (state.isFetching) return;
+  function persistMapCache(storageKey, mapObj, maxEntries = 24) {
+    try {
+      const entries = [...mapObj.entries()].sort((a, b) => (b[1]?.fetchedAt || 0) - (a[1]?.fetchedAt || 0)).slice(0, maxEntries);
+      saveJSON(storageKey, Object.fromEntries(entries));
+    } catch {
+      // تجاهل
+    }
+  }
+
+  function pruneMatchesCache() {
+    const keys = Object.keys(state.matchesCache).sort(
+      (a, b) => (state.matchesCache[b]?.fetchedAt || 0) - (state.matchesCache[a]?.fetchedAt || 0)
+    );
+    if (keys.length > 7) {
+      keys.slice(7).forEach((k) => delete state.matchesCache[k]);
+    }
+    saveJSON(STORAGE_KEYS.matchesCache, state.matchesCache);
+  }
+
+  // ---------------- جلب بيانات المباريات الحية (فوري عبر الكاش + تحديث بالخلفية) ----------------
+  async function fetchMatches({ silent = false, dateOverride = null } = {}) {
+    const targetDate = dateOverride || state.selectedDate;
+
+    // إذا كان تحديثاً تلقائياً صامتاً وهناك طلب جارٍ، نتجاهل التكرار
+    if (silent && state.isFetching) return;
+
+    // إلغاء أي طلب سابق عند تبديل التاريخ بسرعة
+    if (!silent && state.fetchAbortCtrl) {
+      try {
+        state.fetchAbortCtrl.abort();
+      } catch {
+        // تجاهل
+      }
+    }
+
+    const cached = state.matchesCache[targetDate];
+    const hasCache = cached && Array.isArray(cached.events) && cached.events.length > 0;
+
+    // إظهار الكاش فوراً خلال 0ms بدون انتظار الشبكة
+    if (!silent && hasCache && targetDate === state.selectedDate) {
+      const cachedParsed = cached.events.map(normalizeEvent).filter(Boolean);
+      const nextScores = new Map();
+      cachedParsed.forEach((m) => nextScores.set(m.id, { home: m.home.score, away: m.away.score }));
+      state.prevScores = nextScores;
+      state.matches = cachedParsed;
+      state.lastUpdatedAt = new Date(cached.fetchedAt || Date.now());
+      updateHeaderMeta();
+      renderAllViews();
+    } else if (!silent && targetDate === state.selectedDate) {
+      renderSkeleton();
+    }
+
+    const ctrl = new AbortController();
+    if (!dateOverride) state.fetchAbortCtrl = ctrl;
     state.isFetching = true;
 
     const refreshBtn = document.getElementById("refreshBtn");
     refreshBtn.classList.add("is-loading");
 
-    if (!silent) {
-      renderSkeleton();
-    }
-
     try {
-      const apiDate = toApiDate(state.selectedDate);
+      const apiDate = toApiDate(targetDate);
       const url = `${API_BASE}/all/scoreboard?dates=${apiDate}`;
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
       const rawEvents = Array.isArray(data.events) ? data.events : [];
+      // حفظ النسخة المختصرة في الكاش المحلي للعرض الفوري لاحقاً
+      state.matchesCache[targetDate] = { fetchedAt: Date.now(), events: rawEvents };
+      pruneMatchesCache();
+
+      if (targetDate !== state.selectedDate) return;
+
       const parsed = rawEvents.map(normalizeEvent).filter(Boolean);
 
       // كشف تغير النتائج لإبراز الأهداف الجديدة
-      if (silent && state.prevScores.size > 0) {
+      if ((silent || hasCache) && state.prevScores.size > 0) {
         parsed.forEach((m) => {
           const prev = state.prevScores.get(m.id);
           if (
@@ -447,7 +510,7 @@
             (prev.home !== m.home.score || prev.away !== m.away.score)
           ) {
             state.flashedIds.add(m.id);
-            notifyGoalIfNeeded(m, prev);
+            if (silent) notifyGoalIfNeeded(m, prev);
             setTimeout(() => {
               state.flashedIds.delete(m.id);
               const row = document.querySelector(`.match-row[data-match-id="${m.id}"]`);
@@ -477,15 +540,56 @@
         }
       }
     } catch (err) {
-      if (!silent || state.matches.length === 0) {
+      if (err && err.name === "AbortError") return;
+      if (targetDate === state.selectedDate && (!silent || state.matches.length === 0) && !hasCache) {
         renderErrorState();
       }
-      document.getElementById("lastUpdatedLabel").textContent = "تعذّر التحديث حالياً";
+      document.getElementById("lastUpdatedLabel").textContent = hasCache
+        ? "عرض سريع من الذاكرة (آخر نسخة)"
+        : "تعذّر التحديث حالياً";
       console.error("Match feed error:", err);
     } finally {
-      state.isFetching = false;
-      refreshBtn.classList.remove("is-loading");
-      resetCountdown();
+      if (!dateOverride && state.fetchAbortCtrl === ctrl) {
+        state.isFetching = false;
+        refreshBtn.classList.remove("is-loading");
+        resetCountdown();
+      }
+    }
+  }
+
+  // تحميل استباقي خفيف لأمس والغد وأبرز الدوريات في وقت فراغ المتصفح
+  function prefetchInBackground() {
+    const run = async () => {
+      const today = getTodayDateStr();
+      const neighbors = [addDays(today, 1), addDays(today, -1)];
+      neighbors.forEach(async (dt) => {
+        if (state.matchesCache[dt] && Date.now() - state.matchesCache[dt].fetchedAt < 3 * 60 * 1000) return;
+        try {
+          const res = await fetch(`${API_BASE}/all/scoreboard?dates=${toApiDate(dt)}`);
+          if (!res.ok) return;
+          const data = await res.json();
+          if (Array.isArray(data.events)) {
+            state.matchesCache[dt] = { fetchedAt: Date.now(), events: data.events };
+            pruneMatchesCache();
+          }
+        } catch {
+          // تجاهل
+        }
+      });
+
+      const topLeagues = (cfg.standingsLeagues || []).slice(0, 5);
+      topLeagues.forEach((slug) => {
+        const cached = state.standingsCache.get(slug);
+        if (!cached || Date.now() - cached.fetchedAt > 10 * 60 * 1000) {
+          fetchStandingsData(slug).catch(() => {});
+        }
+      });
+    };
+
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(run, { timeout: 2500 });
+    } else {
+      setTimeout(run, 1500);
     }
   }
 
@@ -621,10 +725,13 @@
     const pre = state.matches.filter((m) => m.state === "pre").length;
     const post = state.matches.filter((m) => m.state === "post").length;
     const fav = state.matches.filter((m) => state.favorites.has(m.id)).length;
+    const leagueCount = new Set(state.matches.map((m) => m.leagueId)).size;
 
     document.getElementById("statTotal").textContent = String(total);
     document.getElementById("statLive").textContent = String(live);
     document.getElementById("statLiveChip").style.display = live > 0 ? "inline-flex" : "none";
+    const lgStatEl = document.getElementById("statLeagues");
+    if (lgStatEl) lgStatEl.textContent = String(leagueCount);
 
     document.getElementById("cntAll").textContent = String(total);
     document.getElementById("cntLive").textContent = String(live);
@@ -1032,68 +1139,99 @@
       .join("");
   }
 
-  async function loadStandings(slug) {
+  function updateLeagueViewTabsUI() {
+    document.querySelectorAll(".league-view-tab").forEach((btn) => {
+      const active = btn.dataset.lview === state.activeLeagueView;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+  }
+
+  async function fetchStandingsData(slug) {
+    const res = await fetch(`${STANDINGS_BASE}/${slug}/standings`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const entries = json.children?.[0]?.standings?.entries || [];
+    const rows = entries
+      .map((e) => {
+        const statMap = {};
+        (e.stats || []).forEach((s) => {
+          statMap[s.name] = s.value ?? s.displayValue ?? 0;
+        });
+        return {
+          rank: Number(statMap.rank || 0),
+          teamId: String(e.team?.id || ""),
+          teamEn: e.team?.displayName || "",
+          teamAr: translateTeam(e.team?.displayName || ""),
+          logo: sanitizeLogoUrl(e.team?.logos?.[0]?.href || ""),
+          played: Number(statMap.gamesPlayed || 0),
+          wins: Number(statMap.wins || 0),
+          draws: Number(statMap.ties || 0),
+          losses: Number(statMap.losses || 0),
+          gf: Number(statMap.pointsFor || 0),
+          ga: Number(statMap.pointsAgainst || 0),
+          gd: Number(statMap.pointDifferential || 0),
+          pts: Number(statMap.points || 0),
+          noteColor: e.note?.color || "",
+          noteDesc: e.note?.description || "",
+        };
+      })
+      .sort((a, b) => a.rank - b.rank);
+
+    state.standingsCache.set(slug, { fetchedAt: Date.now(), data: rows });
+    persistMapCache(STORAGE_KEYS.standingsCache, state.standingsCache, 24);
+    return rows;
+  }
+
+  async function loadStandings(slug, viewOverride = null) {
     state.activeStandingsSlug = slug;
+    if (viewOverride) {
+      state.activeLeagueView = viewOverride;
+    }
     renderStandingsTabs();
+    updateLeagueViewTabsUI();
 
     const cached = state.standingsCache.get(slug);
-    if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
-      renderStandingsTables(cached.data);
-      return;
+    const hasFresh = cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000;
+
+    if (cached && Array.isArray(cached.data)) {
+      renderMiniStandingsTable(cached.data, slug);
+      renderFullLeagueModalContent(slug, cached.data);
+      if (hasFresh && state.activeLeagueView !== "scorers") return;
+    } else {
+      document.getElementById("miniStandingsBody").innerHTML = `<div class="mini-skeleton"></div>`;
+      if (state.activeLeagueView !== "scorers") {
+        document.getElementById("fullStandingsBody").innerHTML = `<div class="mini-skeleton"></div>`;
+      }
     }
 
-    document.getElementById("miniStandingsBody").innerHTML = `<div class="mini-skeleton"></div>`;
-    document.getElementById("fullStandingsBody").innerHTML = `<div class="mini-skeleton"></div>`;
+    if (state.activeLeagueView === "scorers") {
+      loadAndRenderScorersView(slug);
+    }
 
     try {
-      const res = await fetch(`${STANDINGS_BASE}/${slug}/standings`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      const entries = json.children?.[0]?.standings?.entries || [];
-      const rows = entries
-        .map((e) => {
-          const statMap = {};
-          (e.stats || []).forEach((s) => {
-            statMap[s.name] = s.value ?? s.displayValue ?? 0;
-          });
-          return {
-            rank: Number(statMap.rank || 0),
-            teamEn: e.team?.displayName || "",
-            teamAr: translateTeam(e.team?.displayName || ""),
-            logo: sanitizeLogoUrl(e.team?.logos?.[0]?.href || ""),
-            played: Number(statMap.gamesPlayed || 0),
-            wins: Number(statMap.wins || 0),
-            draws: Number(statMap.ties || 0),
-            losses: Number(statMap.losses || 0),
-            gf: Number(statMap.pointsFor || 0),
-            ga: Number(statMap.pointsAgainst || 0),
-            gd: Number(statMap.pointDifferential || 0),
-            pts: Number(statMap.points || 0),
-            noteColor: e.note?.color || "",
-            noteDesc: e.note?.description || "",
-          };
-        })
-        .sort((a, b) => a.rank - b.rank);
-
-      state.standingsCache.set(slug, { fetchedAt: Date.now(), data: rows });
+      const rows = await fetchStandingsData(slug);
       if (state.activeStandingsSlug === slug) {
-        renderStandingsTables(rows);
+        renderMiniStandingsTable(rows, slug);
+        if (state.activeLeagueView !== "scorers") {
+          renderFullLeagueModalContent(slug, rows);
+        }
       }
     } catch {
-      const errHtml = `<p style="text-align:center;color:var(--text-muted);font-size:0.82rem;padding:24px 0">تعذّر تحميل جدول الترتيب حالياً.</p>`;
-      document.getElementById("miniStandingsBody").innerHTML = errHtml;
-      document.getElementById("fullStandingsBody").innerHTML = errHtml;
+      if (!cached) {
+        const errHtml = `<p class="modal-empty-msg">تعذّر تحميل بيانات هذا الدوري حالياً.</p>`;
+        document.getElementById("miniStandingsBody").innerHTML = errHtml;
+        if (state.activeLeagueView !== "scorers") {
+          document.getElementById("fullStandingsBody").innerHTML = errHtml;
+        }
+      }
     }
   }
 
-  function renderStandingsTables(rows) {
+  function renderMiniStandingsTable(rows, slug) {
     const miniBody = document.getElementById("miniStandingsBody");
-    const fullBody = document.getElementById("fullStandingsBody");
-
     if (!rows || rows.length === 0) {
-      const empty = `<p style="text-align:center;color:var(--text-muted);font-size:0.82rem;padding:18px 0">لا تتوفر بيانات ترتيب حالياً.</p>`;
-      miniBody.innerHTML = empty;
-      fullBody.innerHTML = empty;
+      miniBody.innerHTML = `<p class="modal-empty-msg">لا تتوفر بيانات ترتيب حالياً.</p>`;
       return;
     }
 
@@ -1113,7 +1251,7 @@
             .slice(0, 8)
             .map(
               (r) => `
-            <tr>
+            <tr class="clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(r.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(r.teamEn)}" data-team-logo="${escapeHtml(r.logo)}">
               <td>
                 <span class="standings-rank" style="${r.noteColor ? `background:${escapeHtml(r.noteColor)}26;color:${escapeHtml(r.noteColor)}` : ""}">
                   ${r.rank}
@@ -1121,7 +1259,7 @@
               </td>
               <td class="col-team">
                 <div class="standings-team-cell">
-                  ${renderLogoImg(r.logo, r.teamEn, "", false)}
+                  ${renderLogoImg(r.logo, r.teamEn, "", false, true)}
                   <span>${escapeHtml(r.teamAr)}</span>
                 </div>
               </td>
@@ -1134,6 +1272,24 @@
         </tbody>
       </table>
     `;
+  }
+
+  function renderFullLeagueModalContent(slug, rows) {
+    if (state.activeLeagueView === "stats") {
+      renderLeagueStatsView(slug, rows);
+    } else if (state.activeLeagueView === "scorers") {
+      loadAndRenderScorersView(slug);
+    } else {
+      renderFullStandingsTable(slug, rows);
+    }
+  }
+
+  function renderFullStandingsTable(slug, rows) {
+    const fullBody = document.getElementById("fullStandingsBody");
+    if (!rows || rows.length === 0) {
+      fullBody.innerHTML = `<p class="modal-empty-msg">لا تتوفر بيانات ترتيب حالياً.</p>`;
+      return;
+    }
 
     const seenLegend = new Map();
     rows.forEach((r) => {
@@ -1148,7 +1304,7 @@
           <thead>
             <tr>
               <th>#</th>
-              <th class="col-team">الفريق</th>
+              <th class="col-team">الفريق (اضغط للتفاصيل)</th>
               <th>لعب</th>
               <th>فاز</th>
               <th>تعادل</th>
@@ -1163,7 +1319,7 @@
             ${rows
               .map(
                 (r) => `
-              <tr>
+              <tr class="clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(r.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(r.teamEn)}" data-team-logo="${escapeHtml(r.logo)}">
                 <td>
                   <span class="standings-rank" style="${r.noteColor ? `background:${escapeHtml(r.noteColor)}28;color:${escapeHtml(r.noteColor)}` : ""}">
                     ${r.rank}
@@ -1171,7 +1327,7 @@
                 </td>
                 <td class="col-team">
                   <div class="standings-team-cell">
-                    ${renderLogoImg(r.logo, r.teamEn, "", false)}
+                    ${renderLogoImg(r.logo, r.teamEn, "", false, true)}
                     <span>${escapeHtml(r.teamAr)}</span>
                   </div>
                 </td>
@@ -1205,6 +1361,422 @@
           : ""
       }
     `;
+  }
+
+  function renderLeagueStatsView(slug, rows) {
+    const fullBody = document.getElementById("fullStandingsBody");
+    if (!rows || rows.length === 0) {
+      fullBody.innerHTML = `<p class="modal-empty-msg">لا تتوفر إحصائيات لهذا الدوري حالياً.</p>`;
+      return;
+    }
+
+    const totalTeams = rows.length;
+    const totalTeamMatches = rows.reduce((s, r) => s + r.played, 0);
+    const totalMatches = Math.round(totalTeamMatches / 2);
+    const totalGoals = rows.reduce((s, r) => s + r.gf, 0);
+    const totalDraws = Math.round(rows.reduce((s, r) => s + r.draws, 0) / 2);
+    const avgGoals = totalMatches > 0 ? (totalGoals / totalMatches).toFixed(2) : "0.00";
+    const drawPct = totalMatches > 0 ? Math.round((totalDraws / totalMatches) * 100) : 0;
+
+    const bestAttack = [...rows].sort((a, b) => b.gf - a.gf)[0];
+    const bestDefense = [...rows].sort((a, b) => a.ga - b.ga)[0];
+    const mostWins = [...rows].sort((a, b) => b.wins - a.wins)[0];
+    const bestGD = [...rows].sort((a, b) => b.gd - a.gd)[0];
+    const leader = rows[0];
+
+    const lg = window.LEAGUE_BY_SLUG?.[slug] || { nameAr: slug, logo: "" };
+    const topAttacks = [...rows].sort((a, b) => b.gf - a.gf).slice(0, 5);
+    const maxGF = topAttacks[0]?.gf || 1;
+
+    fullBody.innerHTML = `
+      <div class="league-stats-head">
+        ${renderLogoImg(lg.logo, lg.nameAr, "league-stats-logo", true, true)}
+        <div>
+          <h3>إحصائيات ${escapeHtml(lg.nameAr)}</h3>
+          <p>تحليل مباشر لموسم ${escapeHtml(lg.countryAr || "البطولة")} بناءً على نتائج ${totalTeams} فريقاً</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-lbl">إجمالي الأهداف</span>
+          <strong class="kpi-val">${totalGoals}</strong>
+          <small class="kpi-sub">${totalMatches} مباراة ملعوبة</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-lbl">معدل الأهداف / مباراة</span>
+          <strong class="kpi-val">${avgGoals}</strong>
+          <small class="kpi-sub">نسبة التعادلات ${drawPct}%</small>
+        </div>
+        <div class="kpi-card kpi-card--highlight clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(bestAttack.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(bestAttack.teamEn)}" data-team-logo="${escapeHtml(bestAttack.logo)}">
+          <span class="kpi-lbl">أقوى هجوم</span>
+          <div class="kpi-team">
+            ${renderLogoImg(bestAttack.logo, bestAttack.teamEn, "", false, true)}
+            <strong>${escapeHtml(bestAttack.teamAr)}</strong>
+          </div>
+          <small class="kpi-sub">${bestAttack.gf} هدفاً مسجلاً</small>
+        </div>
+        <div class="kpi-card kpi-card--highlight clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(bestDefense.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(bestDefense.teamEn)}" data-team-logo="${escapeHtml(bestDefense.logo)}">
+          <span class="kpi-lbl">أقوى دفاع</span>
+          <div class="kpi-team">
+            ${renderLogoImg(bestDefense.logo, bestDefense.teamEn, "", false, true)}
+            <strong>${escapeHtml(bestDefense.teamAr)}</strong>
+          </div>
+          <small class="kpi-sub">استقبل ${bestDefense.ga} هدفاً فقط</small>
+        </div>
+        <div class="kpi-card clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(mostWins.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(mostWins.teamEn)}" data-team-logo="${escapeHtml(mostWins.logo)}">
+          <span class="kpi-lbl">أكثر انتصارات</span>
+          <div class="kpi-team">
+            ${renderLogoImg(mostWins.logo, mostWins.teamEn, "", false, true)}
+            <strong>${escapeHtml(mostWins.teamAr)}</strong>
+          </div>
+          <small class="kpi-sub">${mostWins.wins} فوزاً</small>
+        </div>
+        <div class="kpi-card clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(leader.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(leader.teamEn)}" data-team-logo="${escapeHtml(leader.logo)}">
+          <span class="kpi-lbl">المتصدر الحالي</span>
+          <div class="kpi-team">
+            ${renderLogoImg(leader.logo, leader.teamEn, "", false, true)}
+            <strong>${escapeHtml(leader.teamAr)}</strong>
+          </div>
+          <small class="kpi-sub">${leader.pts} نقطة • فارق ${bestGD.teamId === leader.teamId ? `+${leader.gd}` : leader.gd}</small>
+        </div>
+      </div>
+
+      <div class="attack-bars-card">
+        <h4 class="attack-bars-title">أفضل 5 خطوط هجوم في الدوري</h4>
+        <div class="attack-bars-list">
+          ${topAttacks
+            .map((t) => {
+              const pct = Math.round((t.gf / maxGF) * 100);
+              return `
+              <div class="attack-bar-row clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(t.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(t.teamEn)}" data-team-logo="${escapeHtml(t.logo)}">
+                <div class="attack-bar-team">
+                  ${renderLogoImg(t.logo, t.teamEn, "", false, true)}
+                  <span>${escapeHtml(t.teamAr)}</span>
+                </div>
+                <div class="attack-bar-track">
+                  <div class="attack-bar-fill" style="width:${pct}%"></div>
+                </div>
+                <strong class="attack-bar-num">${t.gf} هدف</strong>
+              </div>`;
+            })
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function parseLeaderMeta(item) {
+    const disp = String(item.displayValue || "");
+    const mMatch = disp.match(/Matches:\s*(\d+)/i);
+    const gMatch = disp.match(/Goals:\s*(\d+)/i);
+    const aMatch = disp.match(/Assists:\s*(\d+)/i);
+    return {
+      name: item.athlete?.displayName || item.athlete?.shortName || "لاعب",
+      teamId: String(item.athlete?.team?.id || ""),
+      teamEn: item.athlete?.team?.displayName || "",
+      teamAr: translateTeam(item.athlete?.team?.displayName || ""),
+      teamLogo: sanitizeLogoUrl(item.athlete?.team?.logos?.[0]?.href || ""),
+      value: Number(item.value || 0),
+      matches: mMatch ? Number(mMatch[1]) : "-",
+      goals: gMatch ? Number(gMatch[1]) : null,
+      assists: aMatch ? Number(aMatch[1]) : null,
+    };
+  }
+
+  async function loadAndRenderScorersView(slug) {
+    const fullBody = document.getElementById("fullStandingsBody");
+    const cached = state.leagueStatsCache.get(slug);
+    const hasFresh = cached && Date.now() - cached.fetchedAt < 15 * 60 * 1000;
+
+    if (cached && cached.data) {
+      renderScorersTables(slug, cached.data);
+      if (hasFresh) return;
+    } else {
+      fullBody.innerHTML = `<div class="mini-skeleton"></div>`;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/${slug}/statistics`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const groups = Array.isArray(json.stats) ? json.stats : [];
+      const goalsGrp = groups.find((g) => g.name === "goalsLeaders") || groups[0];
+      const assistsGrp = groups.find((g) => g.name === "assistsLeaders") || groups[1];
+
+      const data = {
+        scorers: (goalsGrp?.leaders || []).slice(0, 15).map(parseLeaderMeta),
+        assists: (assistsGrp?.leaders || []).slice(0, 15).map(parseLeaderMeta),
+      };
+
+      state.leagueStatsCache.set(slug, { fetchedAt: Date.now(), data });
+      persistMapCache(STORAGE_KEYS.statsCache, state.leagueStatsCache, 20);
+
+      if (state.activeStandingsSlug === slug && state.activeLeagueView === "scorers") {
+        renderScorersTables(slug, data);
+      }
+    } catch {
+      if (!cached && state.activeStandingsSlug === slug && state.activeLeagueView === "scorers") {
+        fullBody.innerHTML = `<p class="modal-empty-msg">قائمة الهدافين غير متوفرة حالياً لهذا الدوري من المصدر. جرّب الدوريات الكبرى (الإنجليزي، الإسباني، الإيطالي، الألماني، الفرنسي، الأبطال، السعودي).</p>`;
+      }
+    }
+  }
+
+  function renderScorersTables(slug, data) {
+    const fullBody = document.getElementById("fullStandingsBody");
+    const scorers = data?.scorers || [];
+    const assists = data?.assists || [];
+
+    if (!scorers.length && !assists.length) {
+      fullBody.innerHTML = `<p class="modal-empty-msg">لا تتوفر بيانات هدافين لهذا الدوري حالياً.</p>`;
+      return;
+    }
+
+    const renderList = (list, label, valueKey) => `
+      <div class="scorers-card">
+        <h3 class="scorers-card-title">${escapeHtml(label)}</h3>
+        <div class="table-scroll">
+          <table class="standings-table scorers-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th class="col-team">اللاعب / الفريق</th>
+                <th>م</th>
+                <th>${valueKey === "goals" ? "الأهداف" : "التمريرات"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list
+                .map((p, idx) => {
+                  const medal = idx === 0 ? "rank-gold" : idx === 1 ? "rank-silver" : idx === 2 ? "rank-bronze" : "";
+                  return `
+                  <tr class="clickable-team-row" data-team-open="1" data-team-id="${escapeHtml(p.teamId)}" data-team-slug="${escapeHtml(slug)}" data-team-en="${escapeHtml(p.teamEn)}" data-team-logo="${escapeHtml(p.teamLogo)}">
+                    <td><span class="standings-rank ${medal}">${idx + 1}</span></td>
+                    <td class="col-team">
+                      <div class="scorer-cell">
+                        ${renderLogoImg(p.teamLogo, p.teamEn, "scorer-team-logo", false, true)}
+                        <div>
+                          <div class="scorer-name">${escapeHtml(p.name)}</div>
+                          <div class="scorer-team">${escapeHtml(p.teamAr)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>${escapeHtml(p.matches)}</td>
+                    <td class="standings-pts">${p.value}</td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    fullBody.innerHTML = `
+      <div class="scorers-grid">
+        ${scorers.length ? renderList(scorers, "🏆 جدول الهدافين", "goals") : ""}
+        ${assists.length ? renderList(assists, "🎯 صناعة الأهداف (أسيست)", "assists") : ""}
+      </div>
+    `;
+  }
+
+  // ---------------- نافذة معلومات الفريق والمدرب والتشكيلة ----------------
+  async function openTeamModal({ teamId, slug, teamEn, teamLogo }) {
+    if (!teamEn && !teamId) return;
+    const teamAr = translateTeam(teamEn || "");
+    const meta = window.TEAM_META_AR?.[teamEn] || null;
+    const lg = window.LEAGUE_BY_SLUG?.[slug] || null;
+
+    document.getElementById("teamModalTitle").textContent = teamAr || teamEn || "معلومات الفريق";
+    const body = document.getElementById("teamModalBody");
+
+    // ابحث عن إحصائيات الفريق من جدول الترتيب المخزن إن وُجد
+    const stEntry = state.standingsCache.get(slug)?.data?.find(
+      (r) => (teamId && r.teamId === String(teamId)) || (teamEn && r.teamEn === teamEn)
+    );
+
+    const renderTeamUI = (extra = {}) => {
+      const displayLogo = sanitizeLogoUrl(extra.logo || teamLogo || stEntry?.logo || "");
+      const coachName = meta?.coach || extra.coach || "غير محدد حالياً";
+      const stadium = meta?.stadium || extra.stadium || "غير متوفر";
+      const city = meta?.city || extra.city || "";
+      const founded = meta?.founded || "—";
+      const nickname = meta?.nickname || "—";
+      const standingSummary = extra.standingSummary || (stEntry ? `المركز ${stEntry.rank} في ${lg?.nameAr || ""}` : "");
+      const nextEv = extra.nextEvent || null;
+      const roster = Array.isArray(extra.roster) ? extra.roster : [];
+
+      const byPos = { GK: [], DF: [], MF: [], FW: [] };
+      roster.forEach((p) => {
+        const pos = String(p.position?.abbreviation || p.position?.name || "").toUpperCase();
+        if (pos.startsWith("G")) byPos.GK.push(p);
+        else if (pos.startsWith("D") || pos === "CB" || pos === "RB" || pos === "LB") byPos.DF.push(p);
+        else if (pos.startsWith("M") || pos === "CM" || pos === "DM" || pos === "AM") byPos.MF.push(p);
+        else byPos.FW.push(p);
+      });
+
+      const renderGroup = (title, players) => {
+        if (!players.length) return "";
+        return `
+          <div class="team-pos-group">
+            <h4 class="team-pos-title">${escapeHtml(title)} (${players.length})</h4>
+            <div class="team-squad-grid">
+              ${players
+                .slice(0, 14)
+                .map(
+                  (p) => `
+                <div class="squad-chip">
+                  <span class="squad-num">${escapeHtml(p.jersey ?? "-")}</span>
+                  <span class="squad-name">${escapeHtml(p.displayName || p.shortName || "")}</span>
+                </div>`
+                )
+                .join("")}
+            </div>
+          </div>
+        `;
+      };
+
+      body.innerHTML = `
+        <div class="team-hero">
+          <div class="team-hero-logo">
+            ${renderLogoImg(displayLogo, teamEn || teamAr, "", false, true)}
+          </div>
+          <div class="team-hero-info">
+            <h3>${escapeHtml(teamAr)}</h3>
+            ${teamEn && teamEn !== teamAr ? `<span class="team-hero-en">${escapeHtml(teamEn)}</span>` : ""}
+            ${standingSummary ? `<span class="team-rank-badge">${escapeHtml(standingSummary)}</span>` : ""}
+          </div>
+        </div>
+
+        <div class="team-meta-grid">
+          <div class="team-meta-card">
+            <span class="tm-lbl">المدرب</span>
+            <strong class="tm-val">${escapeHtml(coachName)}</strong>
+          </div>
+          <div class="team-meta-card">
+            <span class="tm-lbl">الملعب</span>
+            <strong class="tm-val">${escapeHtml(stadium)}${city ? ` (${escapeHtml(city)})` : ""}</strong>
+          </div>
+          <div class="team-meta-card">
+            <span class="tm-lbl">سنة التأسيس</span>
+            <strong class="tm-val">${escapeHtml(founded)}</strong>
+          </div>
+          <div class="team-meta-card">
+            <span class="tm-lbl">اللقب</span>
+            <strong class="tm-val">${escapeHtml(nickname)}</strong>
+          </div>
+        </div>
+
+        ${
+          stEntry
+            ? `
+          <div class="team-season-stats">
+            <div><span>لعب</span><strong>${stEntry.played}</strong></div>
+            <div><span>فاز</span><strong>${stEntry.wins}</strong></div>
+            <div><span>تعادل</span><strong>${stEntry.draws}</strong></div>
+            <div><span>خسر</span><strong>${stEntry.losses}</strong></div>
+            <div><span>له</span><strong>${stEntry.gf}</strong></div>
+            <div><span>عليه</span><strong>${stEntry.ga}</strong></div>
+            <div><span>النقاط</span><strong class="pts-accent">${stEntry.pts}</strong></div>
+          </div>`
+            : ""
+        }
+
+        ${
+          nextEv
+            ? `
+          <div class="team-next-match">
+            <span class="tm-lbl">المباراة القادمة</span>
+            <div class="tnm-row">
+              <strong>${escapeHtml(nextEv.name || "")}</strong>
+              <span>${escapeHtml(nextEv.dateFormatted || "")}</span>
+            </div>
+          </div>`
+            : ""
+        }
+
+        ${
+          roster.length
+            ? `
+          <div class="team-roster-wrap">
+            <h3 class="team-section-title">قائمة اللاعبين (${roster.length})</h3>
+            ${renderGroup("حراس المرمى", byPos.GK)}
+            ${renderGroup("خط الدفاع", byPos.DF)}
+            ${renderGroup("خط الوسط", byPos.MF)}
+            ${renderGroup("خط الهجوم", byPos.FW)}
+          </div>`
+            : extra.loadingRoster
+            ? `<div class="mini-skeleton" style="margin-top:12px"></div>`
+            : ""
+        }
+      `;
+    };
+
+    renderTeamUI({ loadingRoster: Boolean(teamId && slug) });
+    openModal("teamModal");
+
+    if (!teamId || !slug) return;
+
+    const cacheKey = `${slug}:${teamId}`;
+    const cached = state.teamCache.get(cacheKey);
+    if (cached && cached.data && Date.now() - cached.fetchedAt < 30 * 60 * 1000) {
+      renderTeamUI(cached.data);
+      return;
+    }
+
+    try {
+      const [teamRes, rosterRes] = await Promise.allSettled([
+        fetch(`${API_BASE}/${slug}/teams/${teamId}`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${API_BASE}/${slug}/teams/${teamId}/roster`).then((r) => (r.ok ? r.json() : null)),
+      ]);
+
+      const tData = teamRes.status === "fulfilled" ? teamRes.value?.team : null;
+      const rData = rosterRes.status === "fulfilled" ? rosterRes.value : null;
+
+      let nextEvent = null;
+      const ne = tData?.nextEvent?.[0];
+      if (ne?.date) {
+        const dt = new Date(ne.date);
+        const dateFormatted = new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: getActiveTimezone(),
+        }).format(dt);
+        nextEvent = {
+          name: ne.name || ne.shortName || "",
+          dateFormatted,
+        };
+      }
+
+      const roster = Array.isArray(rData?.athletes)
+        ? rData.athletes.map((a) => ({
+            jersey: a.jersey,
+            displayName: a.displayName,
+            shortName: a.shortName,
+            position: a.position,
+          }))
+        : [];
+
+      const merged = {
+        logo: tData?.logos?.[0]?.href || "",
+        stadium: tData?.franchise?.venue?.fullName || "",
+        city: tData?.franchise?.venue?.address?.city || "",
+        standingSummary: tData?.standingSummary || "",
+        nextEvent,
+        roster,
+      };
+
+      state.teamCache.set(cacheKey, { fetchedAt: Date.now(), data: merged });
+      persistMapCache(STORAGE_KEYS.teamCache, state.teamCache, 24);
+      if (!document.getElementById("teamModal").hidden) {
+        renderTeamUI(merged);
+      }
+    } catch {
+      renderTeamUI({});
+    }
   }
 
   function translateQualificationNote(desc) {
@@ -1274,14 +1846,14 @@
     document.getElementById("matchModalHero").innerHTML = `
       <h2 id="matchModalTitle" class="sr-only">${escapeHtml(m.home.nameAr)} ضد ${escapeHtml(m.away.nameAr)}</h2>
       <div class="hero-grid">
-        <div class="hero-team">
-          ${renderLogoImg(m.home.logo, m.home.nameEn || m.home.nameAr, "", false)}
+        <div class="hero-team clickable-team-card" data-team-open="1" data-team-id="${escapeHtml(m.home.id)}" data-team-slug="${escapeHtml(m.league?.slug || state.activeStandingsSlug)}" data-team-en="${escapeHtml(m.home.nameEn)}" data-team-logo="${escapeHtml(m.home.logo)}" role="button" tabindex="0" title="عرض معلومات الفريق والمدرب">
+          ${renderLogoImg(m.home.logo, m.home.nameEn || m.home.nameAr, "", false, true)}
           <span class="hero-team-name">${escapeHtml(m.home.nameAr)}</span>
           ${m.home.nameEn !== m.home.nameAr ? `<span class="hero-team-en">${escapeHtml(m.home.nameEn)}</span>` : ""}
         </div>
         <div class="hero-score-box">${scoreHtml}</div>
-        <div class="hero-team">
-          ${renderLogoImg(m.away.logo, m.away.nameEn || m.away.nameAr, "", false)}
+        <div class="hero-team clickable-team-card" data-team-open="1" data-team-id="${escapeHtml(m.away.id)}" data-team-slug="${escapeHtml(m.league?.slug || state.activeStandingsSlug)}" data-team-en="${escapeHtml(m.away.nameEn)}" data-team-logo="${escapeHtml(m.away.logo)}" role="button" tabindex="0" title="عرض معلومات الفريق والمدرب">
+          ${renderLogoImg(m.away.logo, m.away.nameEn || m.away.nameAr, "", false, true)}
           <span class="hero-team-name">${escapeHtml(m.away.nameAr)}</span>
           ${m.away.nameEn !== m.away.nameAr ? `<span class="hero-team-en">${escapeHtml(m.away.nameEn)}</span>` : ""}
         </div>
@@ -1648,8 +2220,20 @@
       renderStandingsTabs();
     });
 
-    // النقرات على قائمة المباريات والمفضلة والبطاقة البارزة
+    // النقرات على قائمة المباريات والمفضلة والبطاقة البارزة والفرق
     document.addEventListener("click", (e) => {
+      const teamTrigger = e.target.closest("[data-team-open]");
+      if (teamTrigger) {
+        e.stopPropagation();
+        openTeamModal({
+          teamId: teamTrigger.dataset.teamId || "",
+          slug: teamTrigger.dataset.teamSlug || state.activeStandingsSlug,
+          teamEn: teamTrigger.dataset.teamEn || "",
+          teamLogo: teamTrigger.dataset.teamLogo || "",
+        });
+        return;
+      }
+
       const favBtn = e.target.closest("[data-fav-id]");
       if (favBtn) {
         e.stopPropagation();
@@ -1661,13 +2245,26 @@
       if (openLgStandings) {
         e.stopPropagation();
         openModal("standingsModal");
-        loadStandings(openLgStandings.dataset.openLeagueStandings);
+        loadStandings(openLgStandings.dataset.openLeagueStandings, "table");
         return;
       }
 
       const stTab = e.target.closest("[data-standings-slug]");
       if (stTab) {
         loadStandings(stTab.dataset.standingsSlug);
+        return;
+      }
+
+      const lvTab = e.target.closest(".league-view-tab");
+      if (lvTab) {
+        state.activeLeagueView = lvTab.dataset.lview || "table";
+        updateLeagueViewTabsUI();
+        const cached = state.standingsCache.get(state.activeStandingsSlug);
+        if (cached && cached.data) {
+          renderFullLeagueModalContent(state.activeStandingsSlug, cached.data);
+        } else {
+          loadStandings(state.activeStandingsSlug, state.activeLeagueView);
+        }
         return;
       }
 
@@ -1691,7 +2288,7 @@
     // لوحة المفاتيح (Esc لإغلاق النوافذ، Enter لفتح مباراة)
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        ["matchModal", "standingsModal", "settingsModal"].forEach((id) => {
+        ["teamModal", "matchModal", "standingsModal", "settingsModal"].forEach((id) => {
           if (!document.getElementById(id).hidden) closeModal(id);
         });
       } else if (e.key === "Enter" && e.target.matches?.("[data-match-id]")) {
@@ -1700,10 +2297,10 @@
     });
 
     // تبويبات نافذة تفاصيل المباراة
-    document.querySelectorAll(".modal-tab").forEach((tab) => {
+    document.querySelectorAll(".modal-tab:not(.league-view-tab)").forEach((tab) => {
       tab.addEventListener("click", () => {
         state.activeModalTab = tab.dataset.mtab;
-        document.querySelectorAll(".modal-tab").forEach((t) => {
+        document.querySelectorAll(".modal-tab:not(.league-view-tab)").forEach((t) => {
           const active = t === tab;
           t.classList.toggle("active", active);
           t.setAttribute("aria-selected", String(active));
@@ -1716,14 +2313,22 @@
       if (state.activeModalMatchId) toggleFavorite(state.activeModalMatchId);
     });
 
-    // فتح نافذة الترتيب
+    // فتح نافذة الترتيب والإحصائيات والهدافين
     document.getElementById("openStandingsBtn").addEventListener("click", () => {
       openModal("standingsModal");
-      loadStandings(state.activeStandingsSlug);
+      loadStandings(state.activeStandingsSlug, "table");
     });
     document.getElementById("expandStandingsBtn").addEventListener("click", () => {
       openModal("standingsModal");
-      loadStandings(state.activeStandingsSlug);
+      loadStandings(state.activeStandingsSlug, "table");
+    });
+    document.getElementById("openStatsBtn")?.addEventListener("click", () => {
+      openModal("standingsModal");
+      loadStandings(state.activeStandingsSlug, "scorers");
+    });
+    document.getElementById("openQuickStatsBtn")?.addEventListener("click", () => {
+      openModal("standingsModal");
+      loadStandings(state.activeStandingsSlug, "stats");
     });
 
     // مسح المفضلة
@@ -1810,6 +2415,7 @@
     fetchMatches();
     loadStandings(state.activeStandingsSlug);
     startAutoRefreshLoop();
+    prefetchInBackground();
   }
 
   if (document.readyState === "loading") {
