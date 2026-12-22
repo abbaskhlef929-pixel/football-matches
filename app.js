@@ -1560,9 +1560,14 @@
       return;
     }
 
-    const renderList = (list, label, valueKey) => `
+    const UI_ICONS = {
+      trophy: `<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+      target: `<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`,
+    };
+
+    const renderList = (list, label, valueKey, iconSvg = "") => `
       <div class="scorers-card">
-        <h3 class="scorers-card-title">${escapeHtml(label)}</h3>
+        <h3 class="scorers-card-title">${iconSvg}${escapeHtml(label)}</h3>
         <div class="table-scroll">
           <table class="standings-table scorers-table">
             <thead>
@@ -1602,8 +1607,8 @@
 
     fullBody.innerHTML = `
       <div class="scorers-grid">
-        ${scorers.length ? renderList(scorers, "🏆 جدول الهدافين", "goals") : ""}
-        ${assists.length ? renderList(assists, "🎯 صناعة الأهداف (أسيست)", "assists") : ""}
+        ${scorers.length ? renderList(scorers, "جدول الهدافين", "goals", UI_ICONS.trophy) : ""}
+        ${assists.length ? renderList(assists, "صناعة الأهداف (أسيست)", "assists", UI_ICONS.target) : ""}
       </div>
     `;
   }
@@ -1700,7 +1705,9 @@
           </div>
 
           <button type="button" class="th-card th-card--scorer" data-switch-ttab="scorers">
-            <span class="th-icon" aria-hidden="true">⚽</span>
+            <span class="th-icon" aria-hidden="true">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="12 7 15.8 9.8 14.3 14.2 9.7 14.2 8.2 9.8"/><path d="M12 2.5V7M21 9.5l-5.2.3M18 19.5l-3.7-5.3M6 19.5l3.7-5.3M3 9.5l5.2.3"/></svg>
+            </span>
             <span class="th-content">
               <span class="th-label">هدّاف الفريق</span>
               <strong class="th-value">${topScorer ? escapeHtml(topScorer.name) : loadingTxt}</strong>
@@ -1709,7 +1716,9 @@
           </button>
 
           <button type="button" class="th-card th-card--assist" data-switch-ttab="scorers">
-            <span class="th-icon" aria-hidden="true">🎯</span>
+            <span class="th-icon" aria-hidden="true">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            </span>
             <span class="th-content">
               <span class="th-label">أكثر صناعة أهداف</span>
               <strong class="th-value">${topAssist ? escapeHtml(topAssist.name) : loadingTxt}</strong>
@@ -1739,7 +1748,7 @@
             ? `
           <div class="team-split-grid">
             <div class="team-split-card">
-              <h4 class="team-split-title">🏟️ إحصائيات على أرضه</h4>
+              <h4 class="team-split-title"><svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>إحصائيات على أرضه</h4>
               <div class="team-split-stats">
                 <div><span>لعب</span><strong>${rs.homeGamesPlayed}</strong></div>
                 <div><span>فاز</span><strong>${rs.homeWins}</strong></div>
@@ -1749,7 +1758,7 @@
               </div>
             </div>
             <div class="team-split-card">
-              <h4 class="team-split-title">✈️ إحصائيات خارج أرضه</h4>
+              <h4 class="team-split-title"><svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>إحصائيات خارج أرضه</h4>
               <div class="team-split-stats">
                 <div><span>لعب</span><strong>${rs.awayGamesPlayed}</strong></div>
                 <div><span>فاز</span><strong>${rs.awayWins}</strong></div>
@@ -1795,9 +1804,9 @@
         }
 
         <div class="team-quick-links">
-          <button type="button" class="team-quick-btn" data-switch-ttab="standings">📊 جدول الترتيب الكامل</button>
-          <button type="button" class="team-quick-btn" data-switch-ttab="scorers">⚽ الهدافين والصنّاع</button>
-          <button type="button" class="team-quick-btn" data-switch-ttab="squad">👥 قائمة اللاعبين (${Array.isArray(extra.roster) ? extra.roster.length : 0})</button>
+          <button type="button" class="team-quick-btn" data-switch-ttab="standings"><svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>جدول الترتيب الكامل</button>
+          <button type="button" class="team-quick-btn" data-switch-ttab="scorers"><svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="12 7 15.8 9.8 14.3 14.2 9.7 14.2 8.2 9.8"/></svg>الهدافين والصنّاع</button>
+          <button type="button" class="team-quick-btn" data-switch-ttab="squad"><svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>قائمة اللاعبين (${Array.isArray(extra.roster) ? extra.roster.length : 0})</button>
         </div>
       `;
       return;
@@ -1866,9 +1875,12 @@
         return;
       }
 
-      const renderMiniLeaders = (title, list, unit) => `
+      const trophyIcon = `<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`;
+      const targetIcon = `<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`;
+
+      const renderMiniLeaders = (title, list, unit, iconSvg = "") => `
         <div class="scorers-card">
-          <h4 class="scorers-card-title">${escapeHtml(title)}</h4>
+          <h4 class="scorers-card-title">${iconSvg}${escapeHtml(title)}</h4>
           <table class="standings-table scorers-table">
             <thead>
               <tr><th>#</th><th class="col-team">اللاعب</th><th>م</th><th>${escapeHtml(unit)}</th></tr>
@@ -1903,12 +1915,12 @@
         ${
           myScorers.length || myAssists.length
             ? `<div class="scorers-grid">
-                ${myScorers.length ? renderMiniLeaders("🏆 هدّافو الفريق", myScorers, "الأهداف") : ""}
-                ${myAssists.length ? renderMiniLeaders("🎯 أكثر صناعة أهداف", myAssists, "أسيست") : ""}
+                ${myScorers.length ? renderMiniLeaders("هدّافو الفريق", myScorers, "الأهداف", trophyIcon) : ""}
+                ${myAssists.length ? renderMiniLeaders("أكثر صناعة أهداف", myAssists, "أسيست", targetIcon) : ""}
               </div>`
             : fallbackScorers.length
             ? `<p class="team-info-note">لا يظهر لاعب من هذا الفريق في قائمة أعلى هدافي الدوري حالياً — إليك متصدري هدافي البطولة:</p>
-               ${renderMiniLeaders("🏆 متصدرو هدافي البطولة", fallbackScorers, "الأهداف")}`
+               ${renderMiniLeaders("متصدرو هدافي البطولة", fallbackScorers, "الأهداف", trophyIcon)}`
             : `<p class="modal-empty-msg">قائمة الهدافين غير متاحة لهذه البطولة حالياً.</p>`
         }
       `;
@@ -2268,14 +2280,14 @@
             const isSub = rawType.includes("substitution");
 
             const iconHtml = isGoal
-              ? "⚽"
+              ? `<svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><polygon points="12 7 15.8 9.8 14.3 14.2 9.7 14.2 8.2 9.8"/><path d="M12 2.5V7M21 9.5l-5.2.3M18 19.5l-3.7-5.3M6 19.5l3.7-5.3M3 9.5l5.2.3"/></svg>`
               : isRed
               ? `<span class="tl-card-red"></span>`
               : isYellow
               ? `<span class="tl-card-yellow"></span>`
               : isSub
-              ? "⇄"
-              : "•";
+              ? `<svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>`
+              : `<svg class="ui-icon" viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>`;
 
             const typeAr = window.EVENT_TYPE_AR?.[rawType] || ev.type?.text || "حدث";
             const player = ev.participants?.[0]?.athlete?.displayName || "";

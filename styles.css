@@ -3140,3 +3140,26 @@ button.th-card:hover {
   background: rgba(16, 185, 129, 0.24);
   transform: translateY(-1px);
 }
+
+/* أيقونات SVG الموحّدة بدلاً من الإيموجيات */
+.ui-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.scorers-card-title,
+.team-split-title,
+.team-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.team-quick-btn {
+  justify-content: center;
+}
+
+.status-tab .ui-icon {
+  color: var(--amber);
+}
